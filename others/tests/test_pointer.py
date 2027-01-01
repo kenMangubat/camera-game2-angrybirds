@@ -181,7 +181,10 @@ class WindowTests(unittest.TestCase):
         self.assertFalse(scene.hud.paused)
         press(settings.PAUSE_CENTER)
         press(scene.hud.switch.center)
-        self.assertEqual(len(scene.level.clunkers), 3)
+        self.assertEqual(scene.level.name, "Ability Yard")
+        press(settings.PAUSE_CENTER)
+        press(scene.hud.switch.center)
+        self.assertEqual(scene.level.name, "Meadow Tower")
 
     def test_tower_win_and_restart_clear_score(self):
         pygame.font.init()

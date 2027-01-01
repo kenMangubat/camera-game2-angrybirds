@@ -202,6 +202,13 @@ def beam(block, damaged):
         for x in (14, 24, w+7):
             pg.draw.polygon(sprite, "#c5efff", [(x, 2*h-5), (x+13, 4), (x+21, 4), (x+8, 2*h-5)])
         pg.draw.line(sprite, "#479eed", (7, 2*h-6), (2*w-7, 2*h-6), 2)
+    elif block.finish == "metal":
+        pg.draw.rect(sprite, "#26323d", rect, border_radius=5)
+        pg.draw.rect(sprite, "#5d7388", rect.inflate(-6, -6), border_radius=4)
+        pg.draw.line(sprite, "#a9bfd1", (7, 6), (2*w-8, 6), 3)
+        for x in range(14, 2*w-8, 44):
+            pg.draw.circle(sprite, "#26323d", (x, h+1), 5)
+            pg.draw.circle(sprite, "#d3e0ea", (x-1, h), 3)
     else:
         pg.draw.rect(sprite, "#6f370a", rect, border_radius=4)
         pg.draw.rect(sprite, "#bf6a12", rect.inflate(-4, -4), border_radius=3)

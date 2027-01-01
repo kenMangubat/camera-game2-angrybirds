@@ -1,0 +1,23 @@
+{
+  "id": 1,
+  "name": "Ability Yard",
+  "cast": "comets",
+  "critters": ["dash", "trio", "boulder", "nova", "ember"],
+  "blocks": [
+    {"material": "glass", "x": 600, "y": 595, "w": 16, "h": 90, "angle": 0},
+    {"material": "glass", "x": 700, "y": 595, "w": 16, "h": 90, "angle": 0},
+    {"material": "glass", "x": 650, "y": 542, "w": 140, "h": 16, "angle": 0},
+    {"material": "wood", "x": 820, "y": 575, "w": 20, "h": 130, "angle": 0},
+    {"material": "wood", "x": 920, "y": 575, "w": 20, "h": 130, "angle": 0},
+    {"material": "wood", "x": 870, "y": 500, "w": 150, "h": 20, "angle": 0},
+    {"material": "metal", "x": 1040, "y": 585, "w": 24, "h": 110, "angle": 0},
+    {"material": "metal", "x": 1180, "y": 585, "w": 24, "h": 110, "angle": 0},
+    {"material": "metal", "x": 1110, "y": 518, "w": 190, "h": 24, "angle": 0}
+  ],
+  "clunkers": [
+    {"type": "normal", "x": 650, "y": 620, "radius": 20},
+    {"type": "normal", "x": 870, "y": 470, "radius": 20},
+    {"type": "boss", "x": 1110, "y": 606, "radius": 34}
+  ],
+  "joints": []
+}

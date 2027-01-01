@@ -23,7 +23,7 @@ Sit where the webcam can see your whole hand. A dot on the screen follows your i
 | Grab the critter | Hold the dot on it for half a second |
 | Pull and aim | Move your finger away from the slingshot; farther means more power |
 | Launch | Curl your index finger |
-| Use an ability | Straighten and curl your finger again while the critter is flying |
+| Use an ability | While the critter is flying with a green ring, straighten your finger and curl it again |
 | Press a button | Hold the dot on it for one second |
 | Minimize the game | Hold the dot on the button with a line, or press F10 |
 | Leave or return to full screen | Press F11 |

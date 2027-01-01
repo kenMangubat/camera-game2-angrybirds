@@ -1,17 +1,18 @@
-"""Validate the meadow tower and practice hut before creating physics bodies."""
+"""Validate levels before creating physics bodies."""
 
 from dataclasses import dataclass
 import json
 from math import isfinite
 from pathlib import Path
 
-from game.entities.blocks import Wood
-from game.entities.clunkers import Clunker
-from game.entities.critters import Ember
+from game.entities.blocks import MATERIALS, Block
+from game.entities.clunkers import CLUNKERS, Clunker
+from game.entities.critters import CRITTERS, Ember
 
 DATA = Path(__file__).resolve().parent / "data"
 FIRST_LEVEL = DATA / "level_01.json"
 TOWER = DATA / "tower.json"
+ABILITY_YARD = DATA / "ability_yard.json"
 
 
 @dataclass(frozen=True)
@@ -19,8 +20,9 @@ class Level:
     id: int
     name: str
     critters: tuple[Ember, ...]
-    blocks: tuple[Wood, ...]
+    blocks: tuple[Block, ...]
     clunkers: tuple[Clunker, ...]
+    cast: str = "classic"  # Which character art the play scene uses.
 
 
 def load_level(path: Path = FIRST_LEVEL) -> Level:
@@ -51,26 +53,36 @@ def load_level(path: Path = FIRST_LEVEL) -> Level:
     require(not data["joints"], "joints[0].type", "omitted (joints are unsupported)")
 
     for i, name in enumerate(data["critters"]):
-        require(name == "ember", f"critters[{i}]", "ember")
+        require(isinstance(name, str) and name in CRITTERS, f"critters[{i}]",
+                f"one of {', '.join(CRITTERS)}")
+    cast = data.get("cast", "classic")
+    require(cast in ("classic", "comets"), "cast", "classic or comets")
+    require(cast == "comets" or set(data["critters"]) == {"ember"}, "cast",
+            "comets when a level uses critters other than ember")
 
     blocks = []
     for i, item in enumerate(data["blocks"]):
         field = f"blocks[{i}]"
         require(isinstance(item, dict), field, "an object")
-        require(item.get("material") == "wood", f"{field}.material", "wood")
+        material = item.get("material")
+        require(isinstance(material, str) and material in MATERIALS, f"{field}.material",
+                f"one of {', '.join(MATERIALS)}")
+        block = MATERIALS[material]
         numbers(item, field, ("x", "y", "w", "h", "angle"))
-        finish = item.get("finish", "wood")
-        require(finish in ("wood", "stone", "ice", "left_cap", "right_cap"),
+        finish = item.get("finish", block.finishes[0])
+        require(finish in block.finishes,
                 f"{field}.finish", "a supported surface")
-        blocks.append(Wood(item["x"], item["y"], item["w"], item["h"], item["angle"], finish))
+        blocks.append(block(item["x"], item["y"], item["w"], item["h"], item["angle"], finish))
 
     clunkers = []
     for i, item in enumerate(data["clunkers"]):
         field = f"clunkers[{i}]"
         require(isinstance(item, dict), field, "an object")
-        require(item.get("type") == "normal", f"{field}.type", "normal")
+        kind = item.get("type")
+        require(isinstance(kind, str) and kind in CLUNKERS, f"{field}.type",
+                f"one of {', '.join(CLUNKERS)}")
         numbers(item, field, ("x", "y", "radius"))
-        clunkers.append(Clunker(item["x"], item["y"], item["radius"]))
+        clunkers.append(CLUNKERS[kind](item["x"], item["y"], item["radius"]))
 
-    return Level(data["id"], data["name"], tuple(Ember() for _ in data["critters"]),
-                 tuple(blocks), tuple(clunkers))
+    return Level(data["id"], data["name"], tuple(CRITTERS[name]() for name in data["critters"]),
+                 tuple(blocks), tuple(clunkers), cast)

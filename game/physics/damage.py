@@ -16,6 +16,9 @@ class Damage:
         amount = impact_damage(impulse)
         for shape in shapes:
             if shape in self.health:
-                self.health[shape] -= amount
-                if self.health[shape] <= 0:
-                    self.pending.add(shape)
+                self.hurt(shape, amount)
+
+    def hurt(self, shape, amount: float) -> None:
+        self.health[shape] -= amount
+        if self.health[shape] <= 0:
+            self.pending.add(shape)

@@ -5,7 +5,7 @@ from math import degrees, radians
 import pymunk
 
 from game import settings
-from game.entities.blocks import Wood
+from game.entities.blocks import Block
 from game.entities.clunkers import Clunker
 from game.entities.critters import Ember
 from game.entities.slingshot import Shot
@@ -23,8 +23,11 @@ class World:
         self._fraction = 0.0
         self.damage = Damage()
         self.breaks = []
-        self.targets: dict[pymunk.Shape, Wood | Clunker] = {}
-        self.ember: pymunk.Circle | None = None
+        self.targets: dict[pymunk.Shape, Block | Clunker] = {}
+        self.flyers: list[pymunk.Circle] = []  # Three after Trio splits.
+        self.critter: Ember | None = None
+        self.ability_ready = False
+        self.blasts = []
         self.impacted = False
 
         y = settings.GROUND_Y
@@ -34,7 +37,7 @@ class World:
         for item in (*level.blocks, *level.clunkers):
             body = pymunk.Body()
             body.position = item.x, item.y
-            if isinstance(item, Wood):
+            if isinstance(item, Block):
                 body.angle = radians(item.angle)
                 if item.finish in ("left_cap", "right_cap"):
                     x, y = item.w / 2, item.h / 2
@@ -58,21 +61,62 @@ class World:
         return count
 
     def launch(self, critter: Ember, shot: Shot) -> None:
+        self.critter = critter
+        self._add_flyer(tuple(shot.position), tuple(shot.velocity))
+        self.impacted = False
+        self.ability_ready = critter.has_ability
+
+    def _add_flyer(self, position, velocity) -> None:
+        critter = self.critter
         moment = pymunk.moment_for_circle(critter.mass, 0, critter.radius)
         body = pymunk.Body(critter.mass, moment)
-        body.position = tuple(shot.position)
-        body.velocity = tuple(shot.velocity)
-        self.ember = pymunk.Circle(body, critter.radius)
-        self.ember.friction = critter.friction
-        self.space.add(body, self.ember)
-        self.impacted = False
+        body.position = position
+        body.velocity = velocity
+        shape = pymunk.Circle(body, critter.radius)
+        shape.friction = critter.friction
+        # Split critters start in the same place and must not push each other.
+        shape.filter = pymunk.ShapeFilter(group=1)
+        self.space.add(body, shape)
+        self.flyers.append(shape)
 
-    def clear_ember(self) -> None:
-        if self.ember is not None:
-            self.space.remove(self.ember, self.ember.body)
-            self.ember = None
+    def clear_flyers(self) -> None:
+        for shape in self.flyers:
+            self.space.remove(shape, shape.body)
+        self.flyers.clear()
+        self.ability_ready = False
 
-    def trajectory(self, shot: Shot):
+    def use_ability(self) -> bool:
+        """Apply the critter's ability between steps, at most once per launch."""
+        if not self.ability_ready or self.impacted or not self.flyers:
+            return False
+        self.ability_ready = False
+        body = self.flyers[0].body
+        if self.critter.name == "dash":
+            body.velocity *= settings.DASH_BOOST
+        elif self.critter.name == "trio":
+            for angle in (-settings.TRIO_SPREAD, settings.TRIO_SPREAD):
+                self._add_flyer(body.position, body.velocity.rotated_degrees(angle))
+        elif self.critter.name == "boulder":
+            body.velocity = 0, settings.BOULDER_DROP_SPEED
+        elif self.critter.name == "nova":
+            self._shockwave(body.position)
+        return True
+
+    def _shockwave(self, center) -> None:
+        self.blasts.append((self.steps, tuple(center)))
+        for shape in self.targets:
+            distance = max(0.0, shape.point_query(center).distance)
+            strength = 1 - distance / settings.NOVA_REACH
+            if strength <= 0:
+                continue
+            body = shape.body
+            push = (body.position - center).normalized() * settings.NOVA_PUSH * strength
+            body.activate()
+            body.velocity += push
+            if self.steps >= settings.DAMAGE_DELAY_STEPS:
+                self.damage.hurt(shape, settings.NOVA_DAMAGE * strength)
+
+    def trajectory(self, shot: Shot, radius: float = Ember.radius):
         """Sample free flight to the first obstacle without changing the world."""
         query = pymunk.ShapeFilter()
         gravity = pymunk.Vec2d(*settings.GRAVITY)
@@ -83,16 +127,16 @@ class World:
             # Pymunk advances position before applying gravity at each step.
             t = n * settings.STEP
             point = start + velocity * t + gravity * (t * (t - settings.STEP) / 2)
-            if point.y + Ember.radius > settings.GROUND_Y:
+            if point.y + radius > settings.GROUND_Y:
                 break
-            hits = self.space.segment_query(previous, point, Ember.radius, query)
+            hits = self.space.segment_query(previous, point, radius, query)
             if any(hit.shape in self.targets for hit in hits):
                 break
             yield tuple(point)
             previous = point
 
     def _impact(self, arbiter, space, data):
-        if self.ember in arbiter.shapes:
+        if any(shape in self.flyers for shape in arbiter.shapes):
             self.impacted = True
         if self.steps >= settings.DAMAGE_DELAY_STEPS:
             self.damage.hit(arbiter.shapes, arbiter.total_impulse.length)
@@ -106,9 +150,11 @@ class World:
     def step(self) -> None:
         self.space.step(settings.STEP)
         self.steps += 1
-        if self.ember is not None and self._outside(self.ember):
-            self.impacted = True
-            self.clear_ember()
+        for shape in list(self.flyers):
+            if self._outside(shape):
+                self.impacted = True
+                self.space.remove(shape, shape.body)
+                self.flyers.remove(shape)
         # Process removals in level order, never from a collision callback.
         for shape in list(self.targets):
             if shape in self.damage.pending or self._outside(shape):
@@ -132,7 +178,11 @@ class World:
 
     @property
     def ember_position(self):
-        return tuple(self.ember.body.position) if self.ember is not None else None
+        return tuple(self.flyers[0].body.position) if self.flyers else None
+
+    @property
+    def flyer_positions(self):
+        return [tuple(shape.body.position) for shape in self.flyers]
 
     def poses(self):
         for shape, item in self.targets.items():

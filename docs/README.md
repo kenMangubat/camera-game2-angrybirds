@@ -1,6 +1,6 @@
 # Fingerfling
 
-A slingshot physics game controlled by your hand through a webcam. The game opens **Meadow Tower**. Knock out all three pigs with up to three birds. Switch to **Practice hut** in the pause menu to play level 1, First Fling.
+A slingshot physics game controlled by your hand through a webcam. The game opens **Meadow Tower**. Knock out all three pigs with up to three birds. Switch to **Practice hut** in the pause menu to play level 1, First Fling, or to **Ability Yard** to try all five comet critters against glass, wood, metal and the boss robot.
 
 ![Meadow Tower gameplay](meadow.png)
 
@@ -9,8 +9,6 @@ The bird and pig appearances come from the supplied screenshots. The three birds
 ## Planned features
 
 - Ten levels, each with a different structure
-- Five critters with different abilities
-- Wood, glass and metal blocks that break differently
 
 See the [game instructions](INSTRUCTIONS.md) for the controls, characters and levels.
 
@@ -36,6 +34,7 @@ The mirrored webcam fills the playfield behind the slingshot and targets. White 
 1. Show your whole hand to the camera. Point your index finger to move the dot.
 2. Hold the dot over the loaded bird for half a second with your finger straight.
 3. Move down and left, steady the dotted path on the structure, then curl your index finger to launch. Straighten it before grabbing the next bird.
+4. In Ability Yard, a green ring around a flying critter means its ability is ready. Straighten your finger and curl it again before the critter hits something.
 
 Hold the dot over a button for one second to press it. Losing your hand for 200 ms cancels a pull without spending a bird. The game processes frames locally in memory. It never records or uploads video.
 

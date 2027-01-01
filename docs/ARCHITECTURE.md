@@ -2,7 +2,7 @@
 
 This is the technical guide for any developer or AI assistant working on the game. Read it before writing code. [INSTRUCTIONS.md](INSTRUCTIONS.md) defines what the game does; this file defines how it is built and where each file goes.
 
-**Current state** — Milestone 3 is complete. The prototype opens Meadow Tower with webcam input by default. First Fling is available as Practice hut in the pause menu. The webcam is the only input; there is no mouse mode. Use `--check` for the package check. Files marked *planned* below have not been written.
+**Current state** — Milestone 4 is complete. The prototype opens Meadow Tower with webcam input by default. First Fling (Practice hut) and Ability Yard are available from the pause menu. Ability Yard has all five critters, every block material and the boss. The webcam is the only input; there is no mouse mode. Use `--check` for the package check. Files marked *planned* below have not been written.
 
 ## 1. Rules
 
@@ -56,20 +56,22 @@ game/
     world.py                 Pymunk space, fixed steps, body creation, trajectory
     damage.py                Impact damage and removal queue
   entities/
-    critters.py              Ember
-    clunkers.py              Normal Clunker
-    blocks.py                Wood
+    critters.py              Five critters and their properties
+    clunkers.py              Normal Clunker and boss
+    blocks.py                Wood, glass and metal
     slingshot.py             Grab, pull and launch state machine
   levels/
     loader.py                Reads and validates the playable layouts
     session.py               One attempt, critter queue, score, win and loss
     data/level_01.json       First Fling
     data/tower.json          Meadow Tower prototype layout
+    data/ability_yard.json   Practice level for abilities and materials
   ui/
     scenes.py                Play view, sprites, trajectory and level switching
     hud.py                   Pause, aiming guide toggle, score and end controls
     widgets.py               planned  Buttons pressed by holding the pointer
     assets.py                Temporary scenery, sprites and font loading
+    cast.py                  Original comet critters and scrap robots, drawn in code
 assets/
   images/  sounds/  fonts/   Original or properly licensed files only
   images/characters.png      Prototype sprite sheet adapted from supplied screenshots
@@ -202,7 +204,7 @@ IDLE -> HOVERING -> PULLING -> FLYING -> SETTLING -> IDLE
 | FLYING | SETTLING | First impact, or the critter leaves the world |
 | SETTLING | IDLE | Everything is nearly still, or 6 s have passed |
 
-The ability triggers once, during `FLYING`, when the finger straightens and then curls again. The curl that launched the critter must not trigger it.
+The ability triggers once, during `FLYING`, when the finger straightens and then curls again. The curl that launched the critter must not trigger it. Losing the hand cancels a half-made gesture, and the ability is gone after the first impact. `Slingshot.read_ability()` detects the gesture, `Session` queues it, and `World.use_ability()` applies it before a physics step. A mint ring around the critter shows that its ability is ready.
 
 Launch velocity points from the pulled position to the slingshot origin:
 
@@ -274,6 +276,8 @@ Positions are object centres, in game coordinates. Angles are in degrees.
   "joints": []
 }
 ```
+
+A block's `material` is `wood`, `glass` or `metal`. A Clunker's `type` is `normal` or `boss`. The optional `cast` chooses the character art. `classic`, the default, uses `characters.png` and allows only `ember`. `comets` uses the original characters in `game/ui/cast.py`. Use `comets` for every new level.
 
 `joints` is for levels 4 and 7. Each entry has `type` (`"pivot"` or `"rope"`), `a` and `b` (a block index, or `null` for the fixed world), and an `anchor_a` and `anchor_b` measured from each block's centre, or in world coordinates for `null`.
 

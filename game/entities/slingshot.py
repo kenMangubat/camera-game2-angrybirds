@@ -25,13 +25,13 @@ class Shot:
     velocity: Vector2
 
 
-def aim(point: Vector2) -> Shot:
+def aim(point: Vector2, radius: float = Ember.radius) -> Shot:
     origin = Vector2(settings.SLING_ORIGIN)
     pull = origin - point
     if pull.length() > settings.MAX_PULL:
         pull.scale_to_length(settings.MAX_PULL)
-    # Keep the bottom of Ember above the ground even on vertical pulls.
-    pull.y = max(pull.y, origin.y + Ember.radius - settings.GROUND_Y)
+    # Keep the bottom of the critter above the ground even on vertical pulls.
+    pull.y = max(pull.y, origin.y + radius - settings.GROUND_Y)
     return Shot(origin - pull, pull * (settings.MAX_LAUNCH_SPEED / settings.MAX_PULL))
 
 
@@ -44,6 +44,8 @@ class Slingshot:
         self.preview: Shot | None = None
         self.history: deque[PointerState] = deque()
         self.settling_steps = 0
+        self.radius = Ember.radius
+        self.ability_armed = False
 
     def _reset(self):
         self.phase = Phase.IDLE
@@ -68,7 +70,18 @@ class Slingshot:
             second = self.history[1]
             fraction = (target - first.timestamp_ms) / (second.timestamp_ms - first.timestamp_ms)
             point = point.lerp((second.x, second.y), min(1, fraction))
-        return aim(point)
+        return aim(point, self.radius)
+
+    def read_ability(self, state: PointerState) -> bool:
+        """Detect a new curl in flight, never the curl that launched."""
+        if self.phase != Phase.FLYING or not state.visible:
+            self.ability_armed = False
+            return False
+        if state.curled and self.ability_armed:
+            self.ability_armed = False
+            return True
+        self.ability_armed = not state.curled
+        return False
 
     def read(self, state: PointerState) -> Shot | None:
         if self.phase in (Phase.FLYING, Phase.SETTLING):
@@ -80,7 +93,7 @@ class Slingshot:
             if not state.curled and state.timestamp_ms > self.history[-1].timestamp_ms:
                 self.history.append(state)
             corrected = self._previous_aim(state.timestamp_ms)
-            self.shot = aim(point)
+            self.shot = aim(point, self.radius)
             distance = corrected.position.distance_to(settings.SLING_ORIGIN)
             self.preview = corrected if distance >= settings.MIN_PULL else None
             if state.curled:
@@ -89,8 +102,9 @@ class Slingshot:
                 else:
                     self.shot = corrected
                     self.phase = Phase.FLYING
+                    self.ability_armed = False
                     return corrected
-        elif state.curled or point.distance_to(settings.SLING_ORIGIN) > Ember.radius:
+        elif state.curled or point.distance_to(settings.SLING_ORIGIN) > max(Ember.radius, self.radius):
             if self.phase == Phase.HOVERING:
                 self._reset()
         else:
@@ -101,7 +115,7 @@ class Slingshot:
             if self.hover_fraction >= 1:
                 self.phase = Phase.PULLING
                 self.history.append(state)
-                self.shot = aim(point)
+                self.shot = aim(point, self.radius)
         return None
 
     def after_step(self, impacted: bool, still: bool) -> None:

@@ -1,4 +1,4 @@
-"""The normal scrap robot."""
+"""The normal scrap robot and the boss."""
 
 from dataclasses import dataclass
 
@@ -14,3 +14,11 @@ class Clunker:
     density = settings.CLUNKER_DENSITY
     health = settings.CLUNKER_HEALTH
     friction = settings.CLUNKER_FRICTION
+
+
+class Boss(Clunker):
+    density = settings.BOSS_DENSITY
+    health = settings.BOSS_HEALTH
+
+
+CLUNKERS = {"normal": Clunker, "boss": Boss}
