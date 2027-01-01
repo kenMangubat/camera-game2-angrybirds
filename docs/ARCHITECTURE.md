@@ -2,13 +2,13 @@
 
 This is the technical guide for any developer or AI assistant working on the game. Read it before writing code. [INSTRUCTIONS.md](INSTRUCTIONS.md) defines what the game does; this file defines how it is built and where each file goes.
 
-**Current state** — Milestone 1 is complete. `python main.py --mouse` runs the pointer demo with Pygame alone. Running without arguments still checks all four packages. Files marked *planned* below have not been written.
+**Current state** — Milestone 3 is complete. The prototype opens Meadow Tower with webcam input by default. First Fling is available as Practice hut in the pause menu. Use `--mouse` for mouse input or `--check` for the package check. Files marked *planned* below have not been written.
 
 ## 1. Rules
 
 1. `main.py` is the only file allowed in the project root. Put everything else in a folder from section 3.
 2. Keep `main.py` thin: parse arguments, check packages, call `game.app.run()`.
-3. Keep the game original. Do not add names, characters, art, sounds or level layouts from Angry Birds or any other game.
+3. Keep the release game original. The prototype's meadow theme and tower adapt screenshots supplied for this UI change. Keep these separate from the original campaign and review the artwork before distribution.
 4. Only `game/vision/` may import `cv2` or `mediapipe`. Only `game/physics/` may import `pymunk`.
 5. Gameplay code never reads the camera or mouse directly. It reads `PointerState` (section 5).
 6. Put tunable numbers in `game/settings.py`, and level layouts in JSON.
@@ -45,35 +45,38 @@ Do not install `opencv-python` as well; it conflicts with the contrib build that
 ```text
 main.py                      Entry point, arguments and package checks
 game/
-  app.py                     Window, main loop and pointer drawing
+  app.py                     Windows setup, diagnostics, window, loop and pointer drawing
   settings.py                All tunable constants
   vision/
     pointer.py               PointerState and the PointerSource interface
-    hand_tracker.py          planned  Webcam thread and HandLandmarker
-    gestures.py              planned  Landmarks to PointerState: smoothing, curl
+    hand_tracker.py          Webcam thread, camera selection and HandLandmarker
+    gestures.py              Landmark mapping, One Euro smoothing and curl timing
     mouse_pointer.py         Mouse version, for development
   physics/
-    world.py                 planned  Pymunk space, fixed steps, body creation
-    damage.py                planned  Impact to damage; removal queue
+    world.py                 Pymunk space, fixed steps, body creation, trajectory
+    damage.py                Impact damage and removal queue
   entities/
-    critters.py              planned  Five critters and their abilities
-    clunkers.py              planned  Robots, including the boss
-    blocks.py                planned  Wood, glass and metal
-    slingshot.py             planned  Grab, pull and launch state machine
+    critters.py              Ember
+    clunkers.py              Normal Clunker
+    blocks.py                Wood
+    slingshot.py             Grab, pull and launch state machine
   levels/
-    loader.py                planned  Reads and validates level JSON
-    session.py               planned  One attempt: critter queue, win, lose, stars
-    data/level_01.json ...   planned  Ten files, level_01 to level_10
+    loader.py                Reads and validates the playable layouts
+    session.py               One attempt, critter queue, score, win and loss
+    data/level_01.json       First Fling
+    data/tower.json          Meadow Tower prototype layout
   ui/
-    scenes.py                planned  Menu, level select, play and result scenes
-    hud.py                   planned  Critters left, score, camera preview
+    scenes.py                Play view, sprites, trajectory and level switching
+    hud.py                   Pause, aiming guide toggle, score and end controls
     widgets.py               planned  Buttons pressed by holding the pointer
-    assets.py                planned  Loads images, sounds and fonts
+    assets.py                Temporary scenery, sprites and font loading
 assets/
   images/  sounds/  fonts/   Original or properly licensed files only
+  images/characters.png      Prototype sprite sheet adapted from supplied screenshots
+  fonts/DejaVuSans-Bold.ttf  Bundled with LICENSE_DEJAVU
   images/icon.png            planned  Window and taskbar icon, 256 x 256
   images/icon.ico            planned  Icon for the .exe (section 14)
-  models/hand_landmarker.task  planned  Hand model (section 6)
+  models/hand_landmarker.task  Bundled hand model (section 6)
 docs/                        README, INSTRUCTIONS, ARCHITECTURE
 others/
   requirements.txt  .gitignore
@@ -125,11 +128,15 @@ class PointerSource(Protocol):
     def stop(self) -> None: ...
 ```
 
-`python main.py --mouse` selects the mouse source: position is the pointer, and holding the left button means `curled`.
+`python main.py --mouse` selects the mouse source. Holding the left button means `curled`. Pygame reports positions in game coordinates. The mouse source hides the pointer and ignores clicks outside the game surface.
+
+Hover over the loaded bird without clicking to grab it, pull down and left, then left-click to launch. The dotted path uses the same aim correction as the launch and stops at the first predicted contact. The pull is capped above the ground so Ember starts clear of the terrain.
+
+The meadow theme renders Ember with three bird sprites and normal Clunkers with three pig sprites. The optional block field `finish` selects wood, stone, ice or a triangular cap. Caps have triangular colliders. All these pieces use wood density, friction and health.
 
 ## 6. Hand tracking
 
-**Model file.** `HandLandmarker` needs a model of about 8 MB. Download it once, save it as `assets/models/hand_landmarker.task` and commit it:
+**Model file.** The repository includes the 8 MB model in `assets/models/hand_landmarker.task`. Restore it from Git or the following source if it is missing.
 
 <https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task>
 
@@ -167,6 +174,8 @@ hands = result.hand_landmarks  # Empty list when no hand is visible
 - Convert landmarks from 0-1 values to pixels before measuring the angle. Otherwise the camera's shape (4:3 or 16:9) changes the result.
 
 **Aim correction.** Curling moves the fingertip, which would spoil the aim. The slingshot keeps a short pointer history and launches with the position from 150 ms before `curled` became true.
+
+Hold the last straight fingertip position while confirming a curl. This keeps the lookback interpolation from including finger motion at lower capture rates. Repeated reads of the same sample share its timestamp.
 
 **Hand lost.** Keep the last position for 200 ms, then set `visible=False`.
 
@@ -272,6 +281,8 @@ The loader rejects unknown materials, critters and joint types, and names the fi
 - **Save:** best stars and score per level in `%LOCALAPPDATA%\Fingerfling\save.json`. If it is missing or damaged, start fresh without crashing.
 - **Unlocking:** winning a level unlocks the next.
 
+The prototype records the win immediately and runs one more simulated second to show the collapse. The score is live for each attempt. Click a control or hover for one second. Press R at any time to retry. The remaining scenes, stars and saving are scheduled for milestone 5.
+
 Scenes change in this order: Menu -> Level select -> Play -> Result -> Play or Level select.
 
 ## 11. Build order
@@ -332,6 +343,7 @@ Differences between computers usually come from screen scaling, frame rate, came
 
 - Request 640 x 480 at 30 FPS, but accept whatever the camera provides. Read the size from each frame.
 - Try `cv2.CAP_DSHOW` first, then the default backend. Try camera numbers 0 to 3, and let the player choose when there are several.
+- `--camera N` selects one index at startup. C cycles through available cameras and M stops webcam input and switches to the mouse.
 - Camera and hand-tracking speed must never affect physics speed.
 
 **Files**
@@ -356,9 +368,20 @@ pygame.init()
 pygame.display.set_icon(pygame.image.load(ICON_PATH))  # Before set_mode
 ```
 
+Until milestone 7 supplies `assets/images/icon.png`, the game draws a temporary icon from the pointer in memory. The app measures average FPS over the first second of rendering and logs the actual camera resolution once capture starts.
+
 ## 14. Windows app
 
 The finished app goes in `D:\App\Fingerfling\`, with `Fingerfling.exe` inside. Build it only when the user asks.
+
+<details>
+<summary>Prototype asset provenance for assets/images/characters.png</summary>
+
+The built-in image generation tool used the five supplied screenshots as input with transparency enabled. The generation prompt follows.
+
+Use case: background-extraction. The five user-uploaded screenshots are the source artwork. From just these supplied images, isolate and restore SIX game sprites, as a single clean 3-column by 2-row transparent sprite atlas. Landscape 3:2 canvas, exactly 6 equal square cells, evenly spaced with transparent margins on all sides, no lines separating cells, each sprite centered in its own cell. Preserve the original classic flat 2D in-game sprites, round bodies with no arms or legs, ink outlines, simple flat colors and tiny highlights, faithful faces. No 3D, no cast shadows, no glow, no text or scenery. TOP ROW, all facing right: first the red round bird with red crest, black tail, cream tummy, black eyebrows and yellow beak from screenshot 2. Second the yellow triangular bird with black crest from screenshot 1. Third the round black bird with short fuse from screenshot 3. BOTTOM ROW, all facing viewer, left to right: round lime green pig with ears and green oval snout from screenshot 2, gray helmet pig from screenshot 2, mustached orange-bearded aviator goggles pig from screenshot 1. Use only the subjects provided in these images. Each entire character including tufts and ears fits within the central 80 percent of its cell. No extra elements. Transparent background.
+
+</details>
 
 **Icon.** Two files are needed, both made from the same original artwork:
 

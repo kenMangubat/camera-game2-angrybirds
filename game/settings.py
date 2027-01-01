@@ -1,10 +1,84 @@
-"""Window and pointer settings for Fingerfling."""
+"""Application, display and pointer settings for Fingerfling."""
 
+from pathlib import Path
+
+APP_VERSION = "0.3.0"
+APP_ID = "Fingerfling.Game"
+ASSETS = Path(__file__).resolve().parents[1] / "assets"
+ICON_PATH = ASSETS / "images" / "icon.png"
+FONT_PATH = ASSETS / "fonts" / "DejaVuSans-Bold.ttf"
+CHARACTERS_PATH = ASSETS / "images" / "characters.png"
+MODEL_PATH = ASSETS / "models" / "hand_landmarker.task"
+MODEL_URL = (
+    "https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
+    "hand_landmarker/float16/1/hand_landmarker.task"
+)
+CAMERA_INDICES = (0, 1, 2, 3)
+CAMERA_SIZE = (640, 480)
+CAMERA_FPS = 30
+CAMERA_STOP_TIMEOUT = 2.0
+HAND_AREA = 0.70
+HAND_LOST_MS = 200
+CURL_DEGREES = 110
+STRAIGHT_DEGREES = 150
+CURL_HOLD_MS = 100
+FILTER_MIN_HZ = 1.4
+FILTER_BETA = 0.024
+FILTER_DERIVATIVE_HZ = 1.0
+FPS_SAMPLE_MS = 1000
+
+# Logical game coordinates stay fixed even when the window is resized.
 WINDOW_SIZE = (1280, 720)
 FPS = 60
 BACKGROUND_COLOR = (17, 24, 44)
 POINTER_COLOR = (90, 237, 220)
 CURLED_COLOR = (255, 176, 72)
-POINTER_RADIUS = 8
-RING_RADIUS = 15
+POINTER_RADIUS = 4
+RING_RADIUS = 10
 RING_WIDTH = 2
+
+# Physics timers count simulation steps. Pointer timers use milliseconds.
+PHYSICS_HZ = 120
+STEP = 1 / PHYSICS_HZ
+MAX_CATCH_UP = 0.1
+GRAVITY = (0, 900)
+GROUND_Y = 640
+GROUND_FRICTION = 0.9
+SLEEP_TIME = 0.5
+STILL_SPEED = 8
+STILL_SPIN = 0.15
+SETTLE_STEPS = 6 * PHYSICS_HZ
+DAMAGE_DELAY_STEPS = PHYSICS_HZ
+DAMAGE_THRESHOLD = 250
+DAMAGE_SCALE = 0.1
+
+SLING_ORIGIN = (220, 520)
+HOVER_MS = 500
+AIM_LOOKBACK_MS = 150
+RETRY_HOLD_MS = 1000
+MIN_PULL = 20
+MAX_PULL = 140
+MAX_LAUNCH_SPEED = 1100
+
+EMBER_RADIUS = 18
+EMBER_MASS = 1.0
+EMBER_FRICTION = 0.7
+WOOD_DENSITY = 0.0008
+WOOD_HEALTH = 50
+WOOD_FRICTION = 0.7
+CLUNKER_DENSITY = 0.0010
+CLUNKER_HEALTH = 30
+CLUNKER_FRICTION = 0.6
+
+PREVIEW_STEPS = 120
+PREVIEW_INTERVAL = 5
+VICTORY_STEPS = PHYSICS_HZ
+BURST_STEPS = PHYSICS_HZ // 3
+RETRY_RECT = (502, 378, 276, 64)
+SCENERY_SEED = 17
+PIG_POINTS = 500
+BLOCK_POINTS = 50
+RESERVE_POINTS = 1000
+PAUSE_CENTER = (55, 54)
+GUIDE_CENTER = (152, 54)
+CONTROL_RADIUS = 44

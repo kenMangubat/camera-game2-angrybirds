@@ -1,0 +1,14 @@
+{
+  "id": 1,
+  "name": "First Fling",
+  "critters": ["ember", "ember", "ember"],
+  "blocks": [
+    {"material": "wood", "x": 850, "y": 590, "w": 20, "h": 100, "angle": 0},
+    {"material": "wood", "x": 970, "y": 590, "w": 20, "h": 100, "angle": 0},
+    {"material": "wood", "x": 910, "y": 530, "w": 160, "h": 20, "angle": 0}
+  ],
+  "clunkers": [
+    {"type": "normal", "x": 910, "y": 620, "radius": 20}
+  ],
+  "joints": []
+}

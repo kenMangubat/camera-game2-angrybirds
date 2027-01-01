@@ -1,12 +1,13 @@
 # Fingerfling
 
-A slingshot physics game you play with your index finger and a webcam. Pull back a comet critter, let it fly, and knock the grumpy scrap robots out of their towers. No mouse needed.
+A slingshot physics game with webcam and mouse controls. The game opens **Meadow Tower**. Knock out all three pigs with up to three birds. Switch to **Practice hut** in the pause menu to play level 1, First Fling.
 
-> **Milestone 1** — The mouse pointer demo is ready. Hand tracking and playable levels are planned.
+![Meadow Tower gameplay](meadow.png)
+
+The bird and pig appearances come from the supplied screenshots. The three birds share Ember's launch physics. The stone and ice finishes use the same damage rules as wood.
 
 ## Planned features
 
-- Index-finger control through webcam hand tracking
 - Ten levels, each with a different structure
 - Five critters with different abilities
 - Wood, glass and metal blocks that break differently
@@ -17,18 +18,34 @@ Contributing, or using an AI assistant? Start with the [architecture guide](ARCH
 
 ## Setup
 
-The demo needs Python 3.12 and Pygame. Run these commands from the project folder on Windows.
+Use Python 3.12. Run these commands from the project folder on Windows.
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\activate
-python -m pip install pygame==2.6.1
-python main.py --mouse
+python -m pip install -r others/requirements.txt
+python main.py
 ```
 
-Move the mouse to steer the teal dot. Hold the left button to simulate curling your finger. The dot turns orange until you release it. Press Esc or close the window to quit.
+### Webcam controls
 
-To install all planned dependencies, run `python -m pip install -r others/requirements.txt`. Running `python main.py` without arguments checks the full installation.
+1. Show your whole hand to the camera. Point your index finger to move the dot.
+2. Hold the dot over the loaded bird for half a second with your finger straight.
+3. Move down and left, steady the dotted path on the structure, then curl your index finger to launch. Straighten it before grabbing the next bird.
+
+Hold the dot over a button for one second to press it. Losing your hand for 200 ms cancels a pull without spending a bird. The game processes frames locally in memory. It never records or uploads video.
+
+Press **C** to try the next camera or **M** to switch to mouse mode. To start with a particular camera, use `python main.py --camera 1` with an index from 0 to 3. If a camera is busy, close other camera apps, check Windows camera permissions and press **C** to retry.
+
+### Mouse controls
+
+Run `python main.py --mouse` to play without opening a camera. This mode needs only Pygame and Pymunk. Hover over the bird for half a second without clicking, move down and left, then left-click to launch.
+
+Click a control or hover over it for one second. The eye turns the aiming guide on or off. Pause to resume, restart, or change levels. After a win or loss, choose **Play again** to retry. Press **R** to restart at any time or **Esc** to quit.
+
+Resize the window to check scaling. The game keeps its 1280 × 720 layout, with bars where needed. On Windows, startup details and errors go to `%LOCALAPPDATA%\Fingerfling\game.log`.
+
+Run `python main.py --check` to check packages without starting the camera. Run the headless tests with `python -m unittest discover -s others/tests`.
 
 If you plan to commit changes, run this once after cloning so Git uses the ignore file in `others/`:
 
