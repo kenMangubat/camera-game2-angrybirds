@@ -12,7 +12,10 @@ from game.vision.gestures import Gestures, OneEuro, finger_angle
 
 def finger(x=220, y=520, angle=180, width=640, height=480):
     # Specify the tip in game coordinates, then construct the bones in pixels.
-    tip_x, tip_y = (.15 + .7*x/1280)*width, (.15 + .7*y/720)*height
+    # A 640 x 480 camera shows the middle 448 x 252 pixels on the 16:9 stage.
+    scale = .7 * min(width / 1280, height / 720)
+    tip_x = width/2 + (x-640)*scale
+    tip_y = height/2 + (y-360)*scale
     joint_x = tip_x - 40*cos(radians(angle))
     joint_y = tip_y - 40*sin(radians(angle))
     hand = [None] * 21

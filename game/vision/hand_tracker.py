@@ -1,13 +1,13 @@
-"""Run capture and MediaPipe on one worker. Only pointer data crosses threads."""
+"""Publish the latest pointer and matching in-memory camera view together."""
 
 from contextlib import closing
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 import sys
 from threading import Event, Lock, Thread
 from time import monotonic_ns
 
 from game import settings
-from game.vision.gestures import Gestures
+from game.vision.gestures import Gestures, camera_crop, project
 from game.vision.pointer import PointerState
 
 
@@ -33,7 +33,24 @@ def _detect(detector, frame, timestamp):
     rgb = cv2.cvtColor(cv2.flip(frame, 1), cv2.COLOR_BGR2RGB)
     image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
     result = detector.detect_for_video(image, timestamp)
-    return result.hand_landmarks[0] if result.hand_landmarks else None
+    hand = result.hand_landmarks[0] if result.hand_landmarks else None
+    return hand, rgb
+
+
+@dataclass(frozen=True)
+class CameraFrame:
+    timestamp_ms: int
+    size: tuple[int, int]
+    rgb: bytes = field(repr=False)
+    joints: tuple[tuple[float, float], ...]
+
+    @classmethod
+    def from_detection(cls, rgb, hand, timestamp):
+        height, width = rgb.shape[:2]
+        left, top, w, h = camera_crop(width, height)
+        pixels = rgb[top:top+h, left:left+w].tobytes()
+        joints = tuple(project(point, width, height) for point in hand) if hand else ()
+        return cls(timestamp, (w, h), pixels, joints)
 
 
 def _frames(index, backend, interrupted):
@@ -73,6 +90,7 @@ class HandTracker:
         self._lock = Lock()
         self._state = PointerState(0, 0, False, False, 0)
         self._status = CameraStatus()
+        self._frame = None
         self._stop = Event()
         self._switch = Event()
         self._thread = None
@@ -86,19 +104,26 @@ class HandTracker:
         self._thread = Thread(target=self._run, name="hand-tracker", daemon=True)
         self._thread.start()
 
-    def _publish(self, status: CameraStatus, state: PointerState | None = None):
+    def _publish(self, status: CameraStatus, state: PointerState | None = None,
+                 frame: CameraFrame | None = None):
         with self._lock:
             self._status = status
             self._state = state or PointerState(0, 0, False, False, _now_ms())
+            self._frame = None if self._switch.is_set() else frame
 
     def read(self) -> PointerState:
+        return self.snapshot()[0]
+
+    def snapshot(self) -> tuple[PointerState, CameraStatus, CameraFrame | None]:
         with self._lock:
-            state = self._state
+            state, status, frame = self._state, self._status, self._frame
         # Also expire stale input if the driver stops returning frames.
         now = _now_ms()
         if state.visible and now - state.timestamp_ms >= settings.HAND_LOST_MS:
-            return replace(state, visible=False, curled=False, timestamp_ms=now)
-        return state
+            state = replace(state, visible=False, curled=False, timestamp_ms=now)
+        if frame is not None and now - frame.timestamp_ms >= settings.HAND_LOST_MS:
+            frame = None
+        return state, status, frame
 
     @property
     def status(self) -> CameraStatus:
@@ -107,10 +132,14 @@ class HandTracker:
 
     def next_camera(self) -> None:
         self._switch.set()
+        with self._lock:
+            self._frame = None
 
     def request_stop(self) -> None:
         self._stop.set()
         self._switch.set()
+        with self._lock:
+            self._frame = None
 
     def stop(self) -> None:
         self.request_stop()
@@ -147,9 +176,10 @@ class HandTracker:
                         for frame in frames:
                             height, width = frame.shape[:2]
                             last_ms = max(last_ms + 1, _now_ms())
-                            hand = _detect(detector, frame, last_ms)
+                            hand, rgb = _detect(detector, frame, last_ms)
                             state = gestures.update(hand, width, height, last_ms)
-                            self._publish(CameraStatus(index, (width, height)), state)
+                            view = CameraFrame.from_detection(rgb, hand, last_ms)
+                            self._publish(CameraStatus(index, (width, height)), state, view)
                 if self._switch.is_set():
                     break
             if self._stop.is_set():

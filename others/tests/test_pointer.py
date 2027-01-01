@@ -187,6 +187,8 @@ class WindowTests(unittest.TestCase):
             self.assertFalse(pygame.mouse.get_visible())
             frames.append((screen.get_at(start)[:3], screen.get_at(end)[:3]))
             if len(frames) == 1:
+                # The dummy driver cannot toggle full screen through pygame.
+                Window.from_display_module().set_windowed()
                 Window.from_display_module().size = (1920, 1080)
             else:
                 self.assertEqual(pygame.display.get_window_size(), (1920, 1080))
@@ -210,6 +212,36 @@ class WindowTests(unittest.TestCase):
         for field in (settings.APP_VERSION, "screens=", "camera=off", "average FPS"):
             self.assertIn(field, log)
 
+    def test_minimize_button_works_by_hover_and_click(self):
+        pygame.font.init()
+        self.addCleanup(pygame.font.quit)
+        scene = PlayScene()
+        with patch.object(pygame.display, "iconify") as iconify:
+            for ms in (0, 1000, 2500):
+                scene.update(PointerState(*settings.MINIMIZE_CENTER, True, False, ms), 1/60)
+            iconify.assert_called_once_with()
+            scene.update(PointerState(640, 200, True, False, 2600), 1/60)
+            scene.update(PointerState(*settings.MINIMIZE_CENTER, True, True, 2700), 1/60)
+            self.assertEqual(iconify.call_count, 2)
+
+    def test_window_keys_and_pause_when_minimized(self):
+        def key(value):
+            return pygame.event.Event(pygame.KEYDOWN, key=value)
+
+        events = [
+            [key(pygame.K_F11), key(pygame.K_F10), pygame.event.Event(pygame.WINDOWMINIMIZED)],
+            [key(pygame.K_ESCAPE)],
+        ]
+        with (
+            patch.object(pygame.event, "get", side_effect=events),
+            patch.object(pygame.display, "toggle_fullscreen") as toggle,
+            patch.object(pygame.display, "iconify") as iconify,
+            patch.object(PlayScene, "pause") as pause,
+        ):
+            self.assertEqual(app.run(MousePointer()), 0)
+        for action in (toggle, iconify, pause):
+            action.assert_called_once_with()
+
     def test_windows_startup_order_and_escape(self):
         startup = Mock()
         startup.attach_mock(self.windows.shcore.SetProcessDpiAwareness, "dpi")
@@ -232,7 +264,7 @@ class WindowTests(unittest.TestCase):
             call.app_id("Fingerfling.Game"),
             call.init(),
             call.icon(ANY),
-            call.mode((1280, 720), pygame.SCALED | pygame.RESIZABLE),
+            call.mode((1280, 720), pygame.SCALED | pygame.RESIZABLE | pygame.FULLSCREEN),
         ])
 
     def test_error_logged_and_shown_after_pointer_cleanup(self):

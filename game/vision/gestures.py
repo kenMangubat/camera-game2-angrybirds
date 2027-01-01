@@ -18,9 +18,19 @@ def finger_angle(hand, width: int, height: int) -> float | None:
     return degrees(atan2(abs(ax * by - ay * bx), ax * bx + ay * by))
 
 
-def _map_axis(value: float, extent: int) -> float:
-    ratio = (value - .5) / settings.HAND_AREA + .5
-    return max(0.0, min(float(extent), ratio * extent))
+def camera_crop(width: int, height: int) -> tuple[int, int, int, int]:
+    """Use the same central, aspect-correct region for the picture and pointing."""
+    game_w, game_h = settings.WINDOW_SIZE
+    scale = min(width / game_w, height / game_h) * settings.HAND_AREA
+    w, h = max(1, round(game_w * scale)), max(1, round(game_h * scale))
+    return (width - w) // 2, (height - h) // 2, w, h
+
+
+def project(point, width: int, height: int) -> tuple[float, float]:
+    """Leave off-screen joints unclamped so connecting lines clip naturally."""
+    left, top, w, h = camera_crop(width, height)
+    game_w, game_h = settings.WINDOW_SIZE
+    return (point.x * width - left) * game_w / w, (point.y * height - top) * game_h / h
 
 
 class OneEuro:
@@ -91,8 +101,8 @@ class Gestures:
             # last straight tip and the first bent one. Keep that interval steady.
             x, y = self.last.x, self.last.y
         else:
-            tip = hand[8]
-            x = self.x.update(_map_axis(tip.x, settings.WINDOW_SIZE[0]), ms)
-            y = self.y.update(_map_axis(tip.y, settings.WINDOW_SIZE[1]), ms)
+            px, py = project(hand[8], width, height)
+            x = self.x.update(max(0.0, min(px, settings.WINDOW_SIZE[0])), ms)
+            y = self.y.update(max(0.0, min(py, settings.WINDOW_SIZE[1])), ms)
         self.last = PointerState(x, y, True, curled, ms)
         return self.last

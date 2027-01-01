@@ -158,13 +158,13 @@ result = landmarker.detect_for_video(image, timestamp_ms)  # Must always increas
 hands = result.hand_landmarks  # Empty list when no hand is visible
 ```
 
-**Thread.** One background thread captures, detects and replaces a single lock-protected "latest state". Do not queue frames, because a queue adds delay. On exit, stop the thread, then release the camera and landmarker.
+**Thread.** The worker publishes the latest pointer, camera status, mirrored RGB crop and projected joints together under one lock. The renderer reuses the composed background until a new frame arrives. It drops the picture on camera switch, mouse fallback or a 200 ms stall. Gameplay still reads only `PointerState`. Frames stay in memory and never enter the logs.
 
 **Position.**
 
 - Flip the frame horizontally so the pointer moves like a mirror.
 - Use landmark 8 (index fingertip).
-- Map the middle 70% of the frame to the full game window, so the player can reach the edges. Clamp the result.
+- Use the central 70% of the largest 16:9 region for both the live image and the pointer. A 640 × 480 feed displays a 448 × 252 crop. MediaPipe sees the full frame. Clamp the pointer to the window, leaving off-screen joints unclamped for line clipping.
 - Smooth with a One Euro filter: steady when still, responsive when moving.
 
 **Curl.** Measure the angle at landmark 6, between landmarks 5 and 8.
@@ -178,6 +178,19 @@ hands = result.hand_landmarks  # Empty list when no hand is visible
 Hold the last straight fingertip position while confirming a curl. This keeps the lookback interpolation from including finger motion at lower capture rates. Repeated reads of the same sample share its timestamp.
 
 **Hand lost.** Keep the last position for 200 ms, then set `visible=False`.
+
+### Reference video observations
+
+The 10-second recording in `assets/reference/reference.mp4` shows a landscape game inside a portrait video. The browser, captions and black margins surround the game. The playable view uses a mirrored room image with a thin ground line, foreground physics objects and white joints over the hand.
+
+| Time | Visible action | Relevance to Fingerfling |
+| --- | --- | --- |
+| 0.0–1.8 s | The first shot is already pulled back. The hand opens, the bird flies and points appear near the impact. | Leave the aiming path and impact area unobstructed. |
+| 4.5–6.5 s | The hand reaches the band, pinches and moves down and left. The dotted path changes with the pull. | Use the same camera crop for the picture, hand outline and pointer. |
+| 7.0–7.5 s | A second pinch splits the airborne bird into three. | The clip uses a different gesture scheme. Fingerfling retains hover to grab and curl to launch. The split ability remains a separate milestone. |
+| 8.0–9.6 s | The tower collapses. The target count falls from five to three and the score reaches 16,400. | The reference shows floating points and a remaining-target counter. The background change leaves the current scoring and HUD intact. |
+
+The game reads the player's live camera. It never plays the reference video as a backdrop. B switches to the meadow without stopping hand tracking.
 
 ## 7. Slingshot states
 
@@ -325,8 +338,13 @@ Differences between computers usually come from screen scaling, frame rate, came
 - Let Pygame scale that surface to the window. It keeps the proportions, adds bars where needed and converts mouse positions back to game coordinates:
 
   ```python
-  pygame.display.set_mode(settings.WINDOW_SIZE, pygame.SCALED | pygame.RESIZABLE)
+  pygame.display.set_mode(
+      settings.WINDOW_SIZE, pygame.SCALED | pygame.RESIZABLE | pygame.FULLSCREEN
+  )
   ```
+
+- Start in full screen. F11 switches to a window with `pygame.display.toggle_fullscreen()`. Do not call `set_mode` again, because it can fail to recreate the renderer.
+- Keep the on-screen minimize button, and F10, calling `pygame.display.iconify()`. Pause when the window is minimized.
 
 - Turn on DPI awareness before creating the window (see the start-up code below), so Windows scaling of 125% or 150% does not blur or crop the game.
 - Load fonts from `assets/fonts/`. Never use `pygame.font.SysFont`, because installed fonts differ.

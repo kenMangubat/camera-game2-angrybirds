@@ -37,7 +37,8 @@ class TrackerTests(unittest.TestCase):
         reached = Event()
         opened = []
         timestamps = []
-        frame = SimpleNamespace(shape=(540, 960, 3))
+        frame = MagicMock()
+        frame.shape = (540, 960, 3)
 
         def camera():
             cap = MagicMock()
@@ -56,7 +57,7 @@ class TrackerTests(unittest.TestCase):
             elif len(timestamps) == 4:
                 source.request_stop()
                 reached.set()
-            return None
+            return None, frame
 
         captures = []
         api.VideoCapture.side_effect = camera
@@ -85,7 +86,9 @@ class TrackerTests(unittest.TestCase):
         detector = MagicMock()
         detector.detect_for_video.return_value.hand_landmarks = [["first"], ["second"]]
         with patch.dict(sys.modules, cv2=api, mediapipe=mp):
-            self.assertEqual(tracker._detect(detector, "frame", 42), ["first"])
+            hand, rgb = tracker._detect(detector, "frame", 42)
+            self.assertEqual(hand, ["first"])
+            self.assertIs(rgb, api.cvtColor.return_value)
         api.flip.assert_called_once_with("frame", 1)
         api.cvtColor.assert_called_once_with(api.flip.return_value, api.COLOR_BGR2RGB)
         mp.Image.assert_called_once_with(image_format=mp.ImageFormat.SRGB, data=api.cvtColor.return_value)

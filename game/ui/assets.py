@@ -6,11 +6,39 @@ from random import Random
 import pygame as pg
 
 from game import settings
+from game.vision.hand_tracker import CameraFrame
 
 INK = "#231809"
 CREAM = "#fffcc7"
 GOLD = "#ffcb19"
 MINT = "#a8e333"
+
+HAND_PATHS = (
+    (0, 1, 2, 3, 4), (0, 5, 6, 7, 8), (9, 10, 11, 12),
+    (13, 14, 15, 16), (17, 18, 19, 20), (5, 9, 13, 17, 0),
+)
+
+
+def camera_background(frame: CameraFrame) -> pg.Surface:
+    """Compose a single mirrored frame behind the game, never onto the camera buffer."""
+    source = pg.image.frombuffer(frame.rgb, frame.size, "RGB")
+    view = pg.transform.smoothscale(source, settings.WINDOW_SIZE)
+    if frame.joints:
+        for path in HAND_PATHS:
+            points = [frame.joints[index] for index in path]
+            pg.draw.lines(view, "#48515d", False, points, 3)
+            pg.draw.aalines(view, "white", False, points)
+        for joint in frame.joints:
+            pg.draw.circle(view, "#48515d", joint, 4)
+            pg.draw.circle(view, "white", joint, 3)
+
+    width, height = settings.WINDOW_SIZE
+    ground = settings.GROUND_Y
+    floor = pg.Surface((width, height-ground), pg.SRCALPHA)
+    floor.fill((12, 17, 29, 78))
+    pg.draw.line(floor, (255, 255, 255, 205), (0, 0), (width, 0), 2)
+    view.blit(floor, (0, ground))
+    return view
 
 
 def font(size):

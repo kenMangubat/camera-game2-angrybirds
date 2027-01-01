@@ -48,6 +48,12 @@ class PlayScene:
         self.active_bird = 0
         self.trail = []
 
+    def pause(self):
+        """Stop play while the window is out of sight."""
+        if not self.session.finished:
+            self.session.sling.cancel_pull()
+            self.hud.paused = True
+
     def change_input(self, *, allow_click: bool):
         """A new input source has its own clock and no shared gesture history."""
         self.session.sling.cancel_pull()
@@ -61,6 +67,9 @@ class PlayScene:
         action = self.hud.read(state, self.session.finished, allow_click=self.allow_click)
         if action == "pause":
             self.hud.paused = not self.hud.paused
+            return
+        if action == "minimize":
+            pg.display.iconify()
             return
         if action == "guide":
             self.hud.guide = not self.hud.guide
@@ -128,8 +137,8 @@ class PlayScene:
             pg.draw.arc(screen, assets.GOLD, (x-29, y-29, 58, 58),
                         pi/2, pi/2 + 2*pi*sling.hover_fraction, 5)
 
-    def draw(self, screen):
-        screen.blit(self.background, (0, 0))
+    def draw(self, screen, backdrop=None):
+        screen.blit(self.background if backdrop is None else backdrop, (0, 0))
         world = self.session.world
         for point in self.trail:
             pg.draw.circle(screen, "white", point, 2)

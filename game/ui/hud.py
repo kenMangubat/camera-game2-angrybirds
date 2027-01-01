@@ -1,4 +1,4 @@
-"""The two gameplay controls, live score and pause/result overlays."""
+"""The gameplay and window controls, live score and pause/result overlays."""
 
 from math import pi
 
@@ -22,6 +22,9 @@ def _button(icon):
         for x in (54, 106):
             pg.draw.rect(canvas, brown, (x, 55, 42, 93), border_radius=17)
             pg.draw.rect(canvas, "white", (x+4, 60, 33, 78), border_radius=15)
+    elif icon == "minimize":
+        pg.draw.rect(canvas, brown, (47, 105, 106, 38), border_radius=17)
+        pg.draw.rect(canvas, "white", (52, 110, 96, 25), border_radius=12)
     elif icon == "resume":
         pg.draw.polygon(canvas, brown, [(68, 45), (68, 157), (155, 101)])
         pg.draw.polygon(canvas, "white", [(74, 56), (74, 142), (144, 100)])
@@ -70,7 +73,7 @@ def _title(text, size, cartoon=False):
 
 class HUD:
     def __init__(self):
-        self.buttons = {key: _button(key) for key in ("pause", "resume", "eye", "off")}
+        self.buttons = {key: _button(key) for key in ("pause", "resume", "eye", "off", "minimize")}
         self.score_label = _title("SCORE:", 32, True)
         self.score = None
         self.guide = True
@@ -90,6 +93,8 @@ class HUD:
         point = pg.Vector2(state.x, state.y)
         if not state.visible:
             return None
+        if point.distance_to(settings.MINIMIZE_CENTER) <= settings.CONTROL_RADIUS:
+            return "minimize"
         if not finished:
             if point.distance_to(settings.PAUSE_CENTER) <= settings.CONTROL_RADIUS:
                 return "pause"
@@ -131,17 +136,19 @@ class HUD:
     def draw(self, screen, score, finished, won, other_level):
         if self.paused or finished:
             screen.blit(self.shade, (0, 0))
+        controls = [("minimize", "minimize", settings.MINIMIZE_CENTER)]
         if not finished:
-            for key, icon, center in (
+            controls += [
                 ("pause", "resume" if self.paused else "pause", settings.PAUSE_CENTER),
                 ("guide", "eye" if self.guide else "off", settings.GUIDE_CENTER),
-            ):
-                button = self.buttons[icon]
-                screen.blit(button, button.get_rect(center=center))
-                if self.hover == key and self.progress:
-                    bounds = pg.Rect(0, 0, 94, 94)
-                    bounds.center = center
-                    pg.draw.arc(screen, "white", bounds, pi/2, pi/2+2*pi*self.progress, 5)
+            ]
+        for key, icon, center in controls:
+            button = self.buttons[icon]
+            screen.blit(button, button.get_rect(center=center))
+            if self.hover == key and self.progress:
+                bounds = pg.Rect(0, 0, 94, 94)
+                bounds.center = center
+                pg.draw.arc(screen, "white", bounds, pi/2, pi/2+2*pi*self.progress, 5)
         if self.score != score:
             self.score = score
             self.number = _title(str(score), 32, True)

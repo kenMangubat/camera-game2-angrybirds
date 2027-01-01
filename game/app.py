@@ -84,7 +84,7 @@ def _camera_notice(status: CameraStatus, visible: bool) -> pygame.Surface | None
     else:
         return None
     lines = message.splitlines()
-    lines.append("C  Change camera     M  Mouse mode" if status.can_switch else "M  Mouse mode")
+    lines.append("B  Background     C  Change camera     M  Mouse mode" if status.can_switch else "M  Mouse mode")
     face = assets.font(18)
     labels = [face.render(line, True, "white") for line in lines]
     box = pygame.Surface((max(label.get_width() for label in labels)+44, 26*len(lines)+20), pygame.SRCALPHA)
@@ -101,6 +101,8 @@ def _loop(screen: pygame.Surface, pointer: PointerSource, cleanup: ExitStack) ->
     tracker = pointer if isinstance(pointer, HandTracker) else None
     scene.change_input(allow_click=tracker is None)
     notice = last_notice = last_status = None
+    show_camera = True
+    backdrop = last_frame_ms = None
     clock = pygame.time.Clock()
     elapsed_ms = 0
     frames = 0
@@ -112,8 +114,17 @@ def _loop(screen: pygame.Surface, pointer: PointerSource, cleanup: ExitStack) ->
                 return
             if event.type == pygame.KEYDOWN and event.key == pygame.K_r:
                 scene.restart()
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_F11:
+                # Calling set_mode again can fail to recreate the renderer.
+                pygame.display.toggle_fullscreen()
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_F10:
+                pygame.display.iconify()
+            if event.type == pygame.WINDOWMINIMIZED:
+                scene.pause()
             if tracker and event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_c:
+                if event.key == pygame.K_b:
+                    show_camera = not show_camera
+                elif event.key == pygame.K_c:
                     scene.change_input(allow_click=False)
                     tracker.next_camera()
                 elif event.key == pygame.K_m:
@@ -125,11 +136,20 @@ def _loop(screen: pygame.Surface, pointer: PointerSource, cleanup: ExitStack) ->
                     scene.change_input(allow_click=True)
                     _log("Switched to mouse mode")
 
-        state = pointer.read()
-        scene.update(state, clock.get_time() / 1000)
-        scene.draw(screen)
         if tracker:
-            status = tracker.status
+            state, status, frame = tracker.snapshot()
+        else:
+            state = pointer.read()
+            frame = None
+        if not show_camera or frame is None:
+            backdrop = last_frame_ms = None
+        elif frame.timestamp_ms != last_frame_ms:
+            backdrop = assets.camera_background(frame)
+            last_frame_ms = frame.timestamp_ms
+
+        scene.update(state, clock.get_time() / 1000)
+        scene.draw(screen, backdrop)
+        if tracker:
             if status != last_status:
                 _log(f"camera={status.index} size={status.size} {status.error}")
                 last_status = status
@@ -155,7 +175,7 @@ def run(pointer: PointerSource) -> int:
         pygame.display.set_icon(_window_icon())
         pygame.display.set_caption("Fingerfling")
         screen = pygame.display.set_mode(
-            settings.WINDOW_SIZE, pygame.SCALED | pygame.RESIZABLE
+            settings.WINDOW_SIZE, pygame.SCALED | pygame.RESIZABLE | pygame.FULLSCREEN
         )
         hand_mode = isinstance(pointer, HandTracker)
         camera_info = "starting" if hand_mode else "off (mouse mode)"

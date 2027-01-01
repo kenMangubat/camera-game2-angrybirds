@@ -19,11 +19,14 @@ Sit where the webcam can see your whole hand. A dot on the screen follows your i
 | Action | What to do |
 | --- | --- |
 | Move the pointer | Point with your index finger |
+| Switch between live video and the meadow | Press B while using hand tracking |
 | Grab the critter | Hold the dot on it for half a second |
 | Pull and aim | Move your finger away from the slingshot; farther means more power |
 | Launch | Curl your index finger |
 | Use an ability | Straighten and curl your finger again while the critter is flying |
 | Press a button | Hold the dot on it for one second |
+| Minimize the game | Hold the dot on the button with a line, or press F10 |
+| Leave or return to full screen | Press F11 |
 
 If the camera loses your hand while you are pulling, the shot is cancelled and the critter goes back to the slingshot.
 
