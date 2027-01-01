@@ -1,0 +1,298 @@
+# Fingerfling: architecture
+
+This is the technical guide for any developer or AI assistant working on the game. Read it before writing code. [INSTRUCTIONS.md](INSTRUCTIONS.md) defines what the game does; this file defines how it is built and where each file goes.
+
+**Current state:** only the folders, docs and a setup check in `main.py` exist. Files marked *planned* below have not been written.
+
+## 1. Rules
+
+1. `main.py` is the only file allowed in the project root. Put everything else in a folder from section 3.
+2. Keep `main.py` thin: parse arguments, check packages, call `game.app.run()`.
+3. Keep the game original. Do not add names, characters, art, sounds or level layouts from Angry Birds or any other game.
+4. Only `game/vision/` may import `cv2` or `mediapipe`. Only `game/physics/` may import `pymunk`.
+5. Gameplay code never reads the camera or mouse directly. It reads `PointerState` (section 5).
+6. Put tunable numbers in `game/settings.py`, and level layouts in JSON.
+7. Process camera frames in memory only. Never save or upload them.
+8. Build one milestone at a time (section 11), and update this file when a design decision changes.
+
+## 2. Technology
+
+Versions checked together on Python 3.12, Windows:
+
+| Package | Version | Used for |
+| --- | --- | --- |
+| mediapipe | 1.5.0 | Finding hand landmarks |
+| opencv-contrib-python | 5.1.0.95 | Reading the webcam |
+| pygame | 2.6.1 | Window, drawing and sound |
+| pymunk | 7.4.0 | 2D physics |
+
+Do not install `opencv-python` as well; it conflicts with the contrib build that MediaPipe requires.
+
+**Outdated APIs to avoid.** Many tutorials use calls that no longer exist in these versions:
+
+| Do not use | Use instead |
+| --- | --- |
+| `mp.solutions.hands` | `HandLandmarker` from `mediapipe.tasks.python.vision` |
+| `space.add_collision_handler(a, b)` | `space.on_collision(a, b, post_solve=...)` |
+| Returning `True`/`False` from a collision callback | Setting `arbiter.process_collision` |
+
+## 3. Where files go
+
+```text
+main.py                      Entry point (exists; connect to game.app in milestone 1)
+game/
+  app.py                     planned  Window, main loop, scene switching
+  settings.py                planned  All tunable constants
+  vision/
+    pointer.py               planned  PointerState and the PointerSource interface
+    hand_tracker.py          planned  Webcam thread and HandLandmarker
+    gestures.py              planned  Landmarks to PointerState: smoothing, curl
+    mouse_pointer.py         planned  Mouse version, for development
+  physics/
+    world.py                 planned  Pymunk space, fixed steps, body creation
+    damage.py                planned  Impact to damage; removal queue
+  entities/
+    critters.py              planned  Five critters and their abilities
+    clunkers.py              planned  Robots, including the boss
+    blocks.py                planned  Wood, glass and metal
+    slingshot.py             planned  Grab, pull and launch state machine
+  levels/
+    loader.py                planned  Reads and validates level JSON
+    session.py               planned  One attempt: critter queue, win, lose, stars
+    data/level_01.json ...   planned  Ten files, level_01 to level_10
+  ui/
+    scenes.py                planned  Menu, level select, play and result scenes
+    hud.py                   planned  Critters left, score, camera preview
+    widgets.py               planned  Buttons pressed by holding the pointer
+    assets.py                planned  Loads images, sounds and fonts
+assets/
+  images/  sounds/  fonts/   Original or properly licensed files only
+  models/hand_landmarker.task  planned  Hand model (section 6)
+docs/                        README, INSTRUCTIONS, ARCHITECTURE
+others/
+  requirements.txt  .gitignore
+  tests/test_*.py            planned  Automated tests
+  save.json                  planned  Player progress; add to .gitignore
+```
+
+Build file paths from `Path(__file__)`, not the current directory, so the game runs from anywhere.
+
+## 4. How it fits together
+
+```text
+webcam -> hand_tracker (thread) -> gestures -> PointerState
+                                                    |
+mouse  -> mouse_pointer ----------------------------+
+                                                    v
+                         app -> current scene -> slingshot -> physics world
+                                    |                              |
+                                    |            impacts -> damage queue
+                                    v                              v
+                               ui drawing <---- entities <---- session
+```
+
+`app.py` runs this loop at 60 frames per second:
+
+1. Handle window events.
+2. Read the latest `PointerState`. Never wait for the camera.
+3. Update the current scene. The play scene advances physics in fixed steps.
+4. Draw the scene, then the pointer.
+
+## 5. Pointer interface
+
+Hand tracking and the mouse produce the same object, so the game can be built and tested without a camera.
+
+```python
+from dataclasses import dataclass
+from typing import Protocol
+
+@dataclass(frozen=True)
+class PointerState:
+    x: float           # Game coordinates, 0 to 1280
+    y: float           # Game coordinates, 0 to 720
+    visible: bool      # False when no hand is found
+    curled: bool       # True while the index finger is curled
+    timestamp_ms: int
+
+class PointerSource(Protocol):
+    def start(self) -> None: ...
+    def read(self) -> PointerState: ...   # Returns at once with the latest state
+    def stop(self) -> None: ...
+```
+
+`python main.py --mouse` selects the mouse source: position is the pointer, and holding the left button means `curled`.
+
+## 6. Hand tracking
+
+**Model file.** `HandLandmarker` needs a model of about 8 MB. Download it once, save it as `assets/models/hand_landmarker.task` and commit it:
+
+<https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task>
+
+```python
+import mediapipe as mp
+from mediapipe.tasks.python import BaseOptions, vision
+
+options = vision.HandLandmarkerOptions(
+    # Passing bytes avoids path problems on Windows
+    base_options=BaseOptions(model_asset_buffer=MODEL_PATH.read_bytes()),
+    running_mode=vision.RunningMode.VIDEO,
+    num_hands=1,
+)
+landmarker = vision.HandLandmarker.create_from_options(options)
+
+# For each frame, after flipping it and converting BGR to RGB:
+image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
+result = landmarker.detect_for_video(image, timestamp_ms)  # Must always increase
+hands = result.hand_landmarks  # Empty list when no hand is visible
+```
+
+**Thread.** One background thread captures, detects and replaces a single lock-protected "latest state". Do not queue frames, because a queue adds delay. On exit, stop the thread, then release the camera and landmarker.
+
+**Position.**
+
+- Flip the frame horizontally so the pointer moves like a mirror.
+- Use landmark 8 (index fingertip).
+- Map the middle 70% of the frame to the full game window, so the player can reach the edges. Clamp the result.
+- Smooth with a One Euro filter: steady when still, responsive when moving.
+
+**Curl.** Measure the angle at landmark 6, between landmarks 5 and 8.
+
+- Curled below 110 degrees; straight above 150 degrees. Between them, keep the previous state.
+- Require three frames in a row before changing state.
+
+**Aim correction.** Curling moves the fingertip, which would spoil the aim. The slingshot keeps a short pointer history and launches with the position from 150 ms before `curled` became true.
+
+**Hand lost.** Keep the last position for 200 ms, then set `visible=False`.
+
+## 7. Slingshot states
+
+```text
+IDLE -> HOVERING -> PULLING -> FLYING -> SETTLING -> IDLE
+```
+
+| From | To | When |
+| --- | --- | --- |
+| IDLE | HOVERING | Straight finger moves onto the critter |
+| HOVERING | PULLING | It stays there for 0.5 s |
+| HOVERING | IDLE | It leaves the critter |
+| PULLING | FLYING | Finger curls and the pull is at least 20 px |
+| PULLING | IDLE | Hand is lost, or the finger curls with a shorter pull |
+| FLYING | SETTLING | First impact, or the critter leaves the world |
+| SETTLING | IDLE | Everything is nearly still, or 6 s have passed |
+
+The ability triggers once, during `FLYING`, when the finger straightens and then curls again. The curl that launched the critter must not trigger it.
+
+Launch velocity points from the pulled position to the slingshot origin:
+
+```text
+pull     = origin - pulled_position, limited to MAX_PULL
+velocity = pull / MAX_PULL * MAX_LAUNCH_SPEED
+```
+
+## 8. Physics
+
+- The game world is 1280 x 720. Positive y points **down**, as in Pygame, so gravity is `(0, 900)`.
+- Step with a fixed `1/120` s using an accumulator. Limit each frame to 0.1 s of catch-up.
+- Let sleeping bodies rest: `space.sleep_time_threshold = 0.5`.
+- Never add or remove bodies inside a collision callback. Queue the change and apply it after `space.step()`.
+
+Starting values for `settings.py`. Adjust them by playtesting:
+
+| Setting | Value |
+| --- | --- |
+| Ground height (y) | 640 |
+| Slingshot origin | (220, 520) |
+| `MAX_PULL` | 140 px |
+| `MAX_LAUNCH_SPEED` | 1100 px/s |
+| `DAMAGE_THRESHOLD` | 250 impulse |
+| `DAMAGE_SCALE` | 0.1 |
+
+Damage comes from impact strength, in `post_solve`:
+
+```python
+impulse = arbiter.total_impulse.length
+damage = max(0.0, impulse - DAMAGE_THRESHOLD) * DAMAGE_SCALE
+```
+
+Ignore damage for the first second of a level while the structure settles.
+
+| Object | Density (mass per px²) | Health | Friction |
+| --- | --- | --- | --- |
+| Glass | 0.0006 | 20 | 0.5 |
+| Wood | 0.0008 | 50 | 0.7 |
+| Metal | 0.0020 | 140 | 0.6 |
+| Clunker | 0.0010 | 30 | 0.6 |
+| Boss Clunker | 0.0015 | 120 | 0.6 |
+
+| Critter | Radius | Mass | Ability |
+| --- | --- | --- | --- |
+| Ember | 18 | 1.0 | None |
+| Dash | 15 | 0.8 | Multiply speed by 1.8 |
+| Trio | 16 | 0.9 | Become three critters, spread 12 degrees apart |
+| Boulder | 26 | 3.0 | Set velocity to straight down at 1000 px/s |
+| Nova | 20 | 1.2 | Push and damage everything within 160 px |
+
+## 9. Level files
+
+Positions are object centres, in game coordinates. Angles are in degrees.
+
+```json
+{
+  "id": 1,
+  "name": "First Fling",
+  "critters": ["ember", "ember", "ember"],
+  "blocks": [
+    {"material": "wood", "x": 850, "y": 590, "w": 20, "h": 100, "angle": 0},
+    {"material": "wood", "x": 970, "y": 590, "w": 20, "h": 100, "angle": 0},
+    {"material": "wood", "x": 910, "y": 530, "w": 160, "h": 20, "angle": 0}
+  ],
+  "clunkers": [
+    {"type": "normal", "x": 910, "y": 620, "radius": 20}
+  ],
+  "joints": []
+}
+```
+
+`joints` is for levels 4 and 7. Each entry has `type` (`"pivot"` or `"rope"`), `a` and `b` (a block index, or `null` for the fixed world), and an `anchor_a` and `anchor_b` measured from each block's centre, or in world coordinates for `null`.
+
+The loader rejects unknown materials, critters and joint types, and names the file and field in the error. Every level must stay standing for five seconds untouched, and be winnable with the critters provided.
+
+## 10. Session, score and saving
+
+- **Win:** no Clunkers remain. Check this before checking for a loss.
+- **Lose:** no critters remain, the last one has settled, and a Clunker is still standing.
+- **Stars:** three with two or more critters left, two with one left, one with none left.
+- **Score:** 500 per Clunker, 50 per broken block, 1000 per unused critter.
+- **Save:** best stars and score per level in `others/save.json`. If it is missing or damaged, start fresh without crashing.
+- **Unlocking:** winning a level unlocks the next.
+
+Scenes change in this order: Menu -> Level select -> Play -> Result -> Play or Level select.
+
+## 11. Build order
+
+| # | Milestone | Done when |
+| --- | --- | --- |
+| 1 | Window, loop, settings, mouse pointer | `python main.py --mouse` shows a moving pointer |
+| 2 | Physics, blocks, slingshot, Ember, level 1 | Level 1 can be won and lost with the mouse |
+| 3 | Hand tracking and gestures | Level 1 can be won with a finger |
+| 4 | All critters and blocks | Each ability works once per launch |
+| 5 | Scenes, HUD, score, saving | A full game can be played without the keyboard |
+| 6 | Levels 2 to 10 | Every level passes the checks in section 9 |
+| 7 | Art, sound, tuning | No placeholder art remains |
+
+## 12. Testing and errors
+
+Run tests from the project root:
+
+```powershell
+python -m unittest discover -s others/tests
+```
+
+Test without a camera or window: curl detection from made-up landmarks, every slingshot transition, launch velocity, damage, level loading and stability, and win/lose/star rules. Check real hand tracking by playing.
+
+| Problem | What the game does |
+| --- | --- |
+| Package missing | Prints the install command and exits |
+| Model file missing | Shows the expected path and download link |
+| Camera missing or busy | Explains the problem and offers mouse mode |
+| Hand not visible | Shows "Show your hand to the camera" and cancels the pull |

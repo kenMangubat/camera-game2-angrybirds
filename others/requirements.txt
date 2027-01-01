@@ -1,0 +1,5 @@
+# mediapipe uses the "contrib" build of OpenCV, so do not also add opencv-python
+mediapipe
+opencv-contrib-python
+pygame
+pymunk

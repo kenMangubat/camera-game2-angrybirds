@@ -1,0 +1,19 @@
+# Git only applies this file to the whole project after running, once per clone:
+#   git config core.excludesFile others/.gitignore
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+
+# Secrets
+.env
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
