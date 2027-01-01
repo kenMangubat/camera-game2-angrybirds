@@ -13,10 +13,11 @@ import pygame
 from pygame._sdl2 import Renderer, Texture, Window
 
 from game import settings
+from game.levels.progress import Progress, default_path
 from game.ui import assets
 from game.ui.assets import hd
+from game.ui.flow import Game
 from game.ui.hud import camera_notice
-from game.ui.scenes import PlayScene
 from game.vision.hand_tracker import HandTracker
 from game.vision.pointer import PointerState
 
@@ -109,7 +110,7 @@ class _Display:
 def _loop(screen: pygame.Surface, tracker: HandTracker) -> None:
     display = _Display(screen)
     overlay = display.overlay
-    scene = PlayScene()
+    scene = Game(Progress(default_path(), _log))
     notice = last_notice = last_status = None
     show_camera = True
     backdrop = last_frame_ms = None
@@ -146,12 +147,14 @@ def _loop(screen: pygame.Surface, tracker: HandTracker) -> None:
             last_frame_ms = frame.timestamp_ms
 
         scene.update(state, clock.get_time() / 1000)
+        if scene.quit:
+            return
         scene.draw(display.scenery, display.action, backdrop)
         scene.draw_hud(overlay)
         if status != last_status:
             _log(f"camera={status.index} size={status.size} {status.error}")
             last_status = status
-        modal = scene.hud.paused or scene.session.finished
+        modal = scene.modal
         if (status, state.visible, modal) != last_notice:
             last_notice = status, state.visible, modal
             notice = camera_notice(status, state.visible, modal)

@@ -1,110 +1,161 @@
-"""Original Fingerfling characters, drawn in code: comet critters and scrap robots."""
+"""Original Fingerfling characters, drawn in code: five birds and the hogs."""
 
 from math import cos, pi, sin
 
 import pygame as pg
 
 SCALE = 4  # Draw large, then shrink for smooth edges.
-DARK = "#1b1630"
+DARK = "#2a1d33"
 
 
-def _canvas(radius):
-    side = round(radius * 4) * SCALE
-    return pg.Surface((side, side), pg.SRCALPHA), side // 2, radius * SCALE
+class _Pen:
+    """Draw in units of the collider radius, measured from the body's centre."""
+
+    def __init__(self, radius):
+        side = round(radius * 4) * SCALE
+        self.canvas = pg.Surface((side, side), pg.SRCALPHA)
+        self.c, self.r = side / 2, radius * SCALE
+
+    def at(self, x, y):
+        return self.c + x*self.r, self.c + y*self.r
+
+    def oval(self, color, x, y, rx, ry):
+        left, top = self.at(x-rx, y-ry)
+        pg.draw.ellipse(self.canvas, color, (left, top, 2*rx*self.r, 2*ry*self.r))
+
+    def shape(self, color, *points):
+        pg.draw.polygon(self.canvas, color, [self.at(*point) for point in points])
+
+    def line(self, color, width, *points):
+        points = [self.at(*point) for point in points]
+        pg.draw.lines(self.canvas, color, False, points, max(2, round(width*self.r)))
+
+    def eye(self, x, y, size, iris="#3b2a4a"):
+        """A round, bright and friendly eye."""
+        self.oval(DARK, x, y, size*1.16, size*1.16)
+        self.oval("white", x, y, size, size)
+        self.oval(iris, x+size*.18, y+size*.05, size*.62, size*.62)
+        self.oval("white", x+size*.36, y-size*.2, size*.22, size*.22)
+
+    def finish(self):
+        return pg.transform.smoothscale_by(self.canvas, 1 / SCALE)
 
 
-def _finish(canvas):
-    return pg.transform.smoothscale_by(canvas, 1 / SCALE)
+def _robin(p):
+    """Ember: an orange songbird with a cream chest and a blue scarf."""
+    for dy in (-.18, .06, .3):
+        p.shape("#a8501c", (-.7, dy-.12), (-1.55, dy-.1+dy*.5), (-1.4, dy+.16+dy*.5), (-.7, dy+.2))
+    p.oval("#8f4217", 0, 0, 1, 1)
+    p.oval("#f08a3c", 0, 0, .91, .91)
+    p.oval("#ffe9c9", .28, .42, .54, .44)
+    p.oval("#c9652a", -.38, .18, .42, .3)
+    p.line("#1f5fa8", .2, (-.72, .1), (-.2, .36), (.42, .38), (.84, .16))
+    p.shape("#2f7fd0", (-.6, .12), (-1.12, .62), (-.78, .74), (-.36, .3))
+    p.eye(.4, -.26, .25)
+    p.shape("#5b4632", (.78, -.24), (1.28, -.06), (.78, .06))
 
 
-def _star(center, outer, inner, points, turn=-pi/2):
-    return [(center[0] + cos(turn + i*pi/points) * (inner if i % 2 else outer),
-             center[1] + sin(turn + i*pi/points) * (inner if i % 2 else outer))
-            for i in range(points*2)]
+def _hummingbird(p):
+    """Dash: a slim teal hummingbird with a long needle beak."""
+    p.shape("#0d6f77", (-.6, -.1), (-1.8, -.3), (-1.45, .04), (-1.8, .4), (-.6, .3))
+    p.shape("#9ff3ea", (-.05, -.3), (-1.1, -1.35), (-.85, -.45))
+    p.shape("#5cd6cf", (.1, -.2), (-.55, -1.5), (-.4, -.2))
+    p.oval("#0b5a63", 0, .06, 1, .66)
+    p.oval("#22b9b4", 0, .05, .91, .57)
+    p.oval("#d8fff6", .12, .32, .58, .26)
+    p.oval("#e0468c", .5, .28, .28, .2)
+    p.line("#33424d", .11, (.85, -.02), (1.9, -.16))
+    p.eye(.5, -.1, .2)
 
 
-def _tail(canvas, c, r, colors, reach):
-    for i, color in enumerate(colors):
-        k = 1 - i*.24
-        pg.draw.polygon(canvas, color, [
-            (c, c-r*.9*k), (c-r*reach*.72*k, c-r*.62*k), (c-r*.95*k, c-r*.2*k),
-            (c-r*reach*k, c+r*.1*k), (c-r*.95*k, c+r*.38*k),
-            (c-r*reach*.66*k, c+r*.74*k), (c, c+r*.9*k)])
+def _chick(p, x=0, y=0, k=1):
+    """One fluffy lilac chick with a curl of down on its head."""
+    p.line("#6a46a5", .09*k, (x, y-.8*k), (x-.1*k, y-1.15*k), (x+.16*k, y-1.2*k))
+    for i in range(10):
+        angle = i*pi/5
+        p.oval("#7d55bd", x+cos(angle)*.78*k, y+sin(angle)*.78*k, .26*k, .26*k)
+    p.oval("#b48be8", x, y, .84*k, .84*k)
+    p.oval("#eadbff", x+.1*k, y+.42*k, .46*k, .32*k)
+    p.oval("#9a6fd6", x-.5*k, y+.14*k, .24*k, .32*k)
+    p.eye(x+.02*k, y-.16*k, .2*k)
+    p.eye(x+.5*k, y-.16*k, .2*k)
+    p.shape("#ff9d5c", (x+.14*k, y+.06*k), (x+.42*k, y+.06*k), (x+.28*k, y+.28*k))
 
 
-def _face(canvas, x, y, r, glow="white"):
-    """Two tall glowing eyes and a small grin, shared by every comet."""
-    for dx in (-.26, .26):
-        pg.draw.ellipse(canvas, DARK, (x+(dx-.15)*r, y-.36*r, .3*r, .5*r))
-        pg.draw.ellipse(canvas, glow, (x+(dx-.07)*r, y-.29*r, .17*r, .24*r))
-    pg.draw.arc(canvas, DARK, (x-.25*r, y-.02*r, .5*r, .4*r), pi*1.1, pi*1.9, max(3, round(r*.09)))
-
-
-def comet(kind, radius):
-    canvas, c, r = _canvas(radius)
-    if kind == "ember":
-        _tail(canvas, c, r, ("#c9371f", "#ff7a1f", "#ffc23d"), 1.9)
-        pg.draw.circle(canvas, "#8a2716", (c, c), r)
-        pg.draw.circle(canvas, "#ff8a2b", (c, c), r*.9)
-        pg.draw.circle(canvas, "#ffb454", (c+r*.14, c-r*.16), r*.62)
-        _face(canvas, c+r*.2, c, r)
-    elif kind == "dash":
-        for dy, reach in ((-.45, 1.55), (0, 1.98), (.45, 1.4)):
-            pg.draw.line(canvas, "#7ff5e6", (c-r*reach, c+dy*r), (c, c+dy*r), round(r*.16))
-        body = [(c+r*1.05, c), (c+r*.35, c-r*.68), (c-r*.5, c-r*.6),
-                (c-r*1.1, c), (c-r*.5, c+r*.6), (c+r*.35, c+r*.68)]
-        pg.draw.polygon(canvas, "#1fb8b0", body)
-        pg.draw.polygon(canvas, "#0b5a63", body, round(r*.12))
-        _face(canvas, c+r*.2, c, r*.9, "#eafffb")
-    elif kind in ("trio", "spark"):
-        spots = [(c, c, r)] if kind == "spark" else [
-            (c, c-r*.5, r*.66), (c-r*.55, c+r*.42, r*.66), (c+r*.55, c+r*.42, r*.66)]
-        if kind == "trio":
-            pg.draw.polygon(canvas, "#e5c6ff", [(x, y) for x, y, _ in spots], round(r*.16))
-        for x, y, size in spots:
-            pg.draw.polygon(canvas, "#4b1d86", _star((x, y), size*1.12, size*.66, 4))
-            pg.draw.polygon(canvas, "#a65cf0", _star((x, y), size*.92, size*.54, 4))
-            _face(canvas, x, y+size*.06, size*.72)
-    elif kind == "boulder":
-        pg.draw.circle(canvas, "#33363f", (c, c), r)
-        pg.draw.circle(canvas, "#8a8f9c", (c, c), r*.92)
-        for x, y, size in ((-.5, -.42, .2), (-.56, .3, .15), (.06, .66, .17), (.1, -.7, .13)):
-            pg.draw.circle(canvas, "#5c616d", (c+x*r, c+y*r), size*r)
-            pg.draw.circle(canvas, "#747986", (c+(x+.04)*r, c+(y+.04)*r), size*r*.7)
-        _face(canvas, c+r*.25, c+r*.02, r*.9, "#ffe7a3")
-    elif kind == "nova":
-        pg.draw.polygon(canvas, "#e29a12", _star((c, c), r*1.45, r*.9, 8))
-        pg.draw.polygon(canvas, "#ffe27a", _star((c, c), r*1.24, r*.84, 8))
-        pg.draw.circle(canvas, "#fffbe6", (c, c), r*.84)
-        _face(canvas, c, c, r)
-    else:
-        raise ValueError(f"Unknown comet: {kind}")
-    return _finish(canvas)
-
-
-def robot(radius, boss=False):
-    """A riveted scrap robot inside its round collider."""
-    canvas, c, r = _canvas(radius)
-    shell, edge, light = (("#8c3f58", "#3d1628", "#ff5a4f") if boss
-                          else ("#c07a45", "#4c2b17", "#6ff0ff"))
+def _owl(p):
+    """Boulder: a heavy grey owl with wide eye discs and ear tufts."""
     for side in (-1, 1):
-        pg.draw.line(canvas, edge, (c+side*r*.4, c-r*.7), (c+side*r*.55, c-r*1.2), round(r*.1))
-        pg.draw.circle(canvas, light, (c+side*r*.55, c-r*1.2), r*.13)
-    body = [(c+cos(pi/8+i*pi/4)*r, c+sin(pi/8+i*pi/4)*r) for i in range(8)]
-    pg.draw.polygon(canvas, shell, body)
-    pg.draw.polygon(canvas, edge, body, round(r*.12))
-    for x, y in ((-.62, -.5), (.62, -.5), (-.62, .5), (.62, .5)):
-        pg.draw.circle(canvas, edge, (c+x*r, c+y*r), r*.08)
-    pg.draw.rect(canvas, edge, (c-r*.62, c-r*.34, r*1.24, r*.42), border_radius=round(r*.16))
-    if boss:
-        pg.draw.rect(canvas, light, (c-r*.5, c-r*.2, r, r*.13), border_radius=round(r*.06))
-        for x in (-.5, 0, .5):
-            pg.draw.polygon(canvas, "#f0b93a", [
-                (c+(x-.2)*r, c-r*.84), (c+x*r, c-r*1.24), (c+(x+.2)*r, c-r*.84)])
+        p.shape("#4b5364", (side*.3, -.8), (side*.86, -1.22), (side*.82, -.5))
+    p.oval("#4b5364", 0, 0, 1, 1)
+    p.oval("#8792a6", 0, 0, .92, .92)
+    p.oval("#d5dce6", 0, .48, .58, .44)
+    for y, xs in ((.34, (-.3, 0, .3)), (.56, (-.16, .16))):
+        for x in xs:
+            p.line("#8792a6", .07, (x-.1, y), (x, y+.1), (x+.1, y))
+    for side in (-1, 1):
+        p.oval("#5f6a7e", side*.84, .2, .2, .48)
+        p.oval("#e8edf4", side*.36, -.24, .38, .38)
+        p.eye(side*.34, -.24, .23, "#c98a1b")
+    p.shape("#e0a63a", (-.13, -.1), (.13, -.1), (0, .2))
+
+
+def _cockatoo(p):
+    """Nova: a white cockatoo whose golden crest spreads like sunrise."""
+    for i in range(6):
+        angle = -pi*.95 + i*pi*.15
+        x, y = cos(angle), sin(angle)
+        p.line("#d98a12", .26, (x*.6, y*.6), (x*1.48, y*1.48))
+        p.line("#ffd24d", .16, (x*.6, y*.6), (x*1.45, y*1.45))
+        p.oval("#ffd24d", x*1.47, y*1.47, .13, .13)
+    p.shape("#d9d3c4", (-.6, .2), (-1.45, .62), (-1.1, .88), (-.3, .72))
+    p.oval("#b5aa94", 0, 0, 1, 1)
+    p.oval("#fffdf5", 0, 0, .91, .91)
+    p.oval("#ece4d2", -.36, .26, .42, .34)
+    p.oval("#ffc2a8", .3, .14, .17, .12)
+    p.eye(.36, -.2, .25, "#2c5d8f")
+    p.shape("#565062", (.74, -.22), (1.16, -.02), (.98, .36), (.72, .14))
+
+
+BIRDS = {"ember": _robin, "dash": _hummingbird, "spark": _chick, "boulder": _owl, "nova": _cockatoo}
+
+
+def bird(kind, radius):
+    """Return a sprite centred on the collider. A "spark" is one of Trio's chicks."""
+    pen = _Pen(radius)
+    if kind == "trio":
+        for x, y in ((-.5, .4), (.54, .4), (0, -.42)):
+            _chick(pen, x, y, .62)
     else:
-        for x in (-.28, .28):
-            pg.draw.rect(canvas, light, (c+(x-.12)*r, c-r*.24, r*.24, r*.2))
-    pg.draw.rect(canvas, edge, (c-r*.4, c+r*.3, r*.8, r*.3))
-    for i in range(4):
-        pg.draw.rect(canvas, "#d9d2c4", (c+(-.34+i*.18)*r, c+r*.35, r*.11, r*.2))
-    return _finish(canvas)
+        BIRDS[kind](pen)
+    return pen.finish()
+
+
+def hog(radius, boss=False):
+    """A pink farm pig in a neckerchief, or the bristly plum boar who leads them."""
+    p = _Pen(radius)
+    skin, edge, ear, snout = (("#7b4a68", "#3c2036", "#5d3350", "#a8738f") if boss
+                              else ("#f4a6b4", "#9a4a5e", "#dd7f93", "#ffccd3"))
+    if boss:  # A swept mane instead of the smaller pigs' smooth heads.
+        for i in range(7):
+            angle = -pi*.86 + i*pi*.12
+            x, y = cos(angle), sin(angle)
+            p.shape("#2b1830", (x*.8-y*.16, y*.8+x*.16), (x*1.36-.1, y*1.36), (x*.8+y*.16, y*.8-x*.16))
+    p.oval(edge, 0, 0, 1, 1)
+    p.oval(skin, 0, 0, .91, .91)
+    for side in (-1, 1):  # Folded, drooping ears.
+        p.shape(edge, (side*.34, -.86), (side*1.06, -.84), (side*1.0, -.1))
+        p.shape(ear, (side*.44, -.79), (side*.97, -.76), (side*.95, -.26))
+        p.eye(side*.36, -.26, .19, "#8c2f2f" if boss else "#4a3226")
+    if boss:
+        for side in (-1, 1):
+            p.shape(edge, (side*.34, .4), (side*.78, .36), (side*.84, -.14), (side*.56, .2))
+            p.shape("#fff3da", (side*.42, .35), (side*.7, .32), (side*.8, -.04), (side*.58, .24))
+    else:
+        p.shape("#2f6fb5", (-.72, .58), (.72, .58), (0, 1.02))
+        for x, y in ((-.26, .68), (.26, .68), (0, .82)):
+            p.oval("white", x, y, .06, .06)
+    p.oval(edge, 0, .2, .46, .33)
+    p.oval(snout, 0, .19, .39, .26)
+    for side in (-1, 1):
+        p.oval(edge, side*.15, .19, .07, .12)
+    return p.finish()

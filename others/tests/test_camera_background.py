@@ -56,11 +56,12 @@ class BackgroundTests(unittest.TestCase):
         with (
             patch.object(pygame.event, "get", side_effect=events),
             patch.object(tracker, "snapshot", return_value=(point, CameraStatus(0, frame.size), frame)),
-            patch.object(app, "PlayScene") as scene,
+            patch.object(app, "Game") as scene,
             patch.object(app, "_log"),
             patch.object(app.assets, "camera_background", wraps=camera_background) as compose,
             patch.object(app, "_Display"),
         ):
+            scene.return_value.quit = False
             app._loop(screen, tracker)
         self.assertEqual(compose.call_count, 2)
         draws = [call.args[2] for call in scene.return_value.draw.call_args_list]

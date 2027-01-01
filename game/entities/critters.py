@@ -1,4 +1,4 @@
-"""The five launchable comet critters. The physics world applies abilities."""
+"""The five launchable birds. The physics world applies abilities."""
 
 from game import settings
 

@@ -1,5 +1,6 @@
 """Full HD controls and results. Hit testing stays in the 720p game world."""
 
+from dataclasses import dataclass
 from functools import lru_cache
 from math import pi
 from textwrap import wrap
@@ -9,6 +10,7 @@ import pygame as pg
 from game import settings
 from game.ui import assets
 from game.ui.assets import hd
+from game.ui.widgets import Dwell
 from game.vision.pointer import PointerState
 
 INK = "#102039"
@@ -47,7 +49,7 @@ def _star(canvas, center, radius, color):
     pg.draw.polygon(canvas, color, points)
 
 
-@lru_cache(maxsize=16)
+@lru_cache(maxsize=48)
 def _icon(name, size, color):
     canvas = pg.Surface((200, 200), pg.SRCALPHA)
     if name == "pause":
@@ -73,6 +75,21 @@ def _icon(name, size, color):
         pg.draw.polygon(canvas, color, [(4, 58), (100, 13), (196, 58), (100, 105)])
         for y in (93, 132):
             pg.draw.lines(canvas, color, False, [(13, y), (100, y+42), (187, y)], 19)
+    elif name == "back":
+        pg.draw.polygon(canvas, color, [(16, 100), (104, 22), (104, 178)])
+        pg.draw.rect(canvas, color, (92, 76, 92, 48), border_radius=14)
+    elif name == "help":
+        pg.draw.arc(canvas, color, (48, 14, 104, 100), -pi*.45, pi*.95, 27)
+        pg.draw.rect(canvas, color, (88, 100, 27, 38), border_radius=8)
+        pg.draw.circle(canvas, color, (101, 168), 17)
+    elif name == "quit":
+        for a, b in (((36, 36), (164, 164)), ((164, 36), (36, 164))):
+            pg.draw.line(canvas, color, a, b, 38)
+    elif name == "lock":
+        pg.draw.arc(canvas, color, (55, 14, 90, 120), 0, pi, 20)
+        pg.draw.rect(canvas, color, (55, 72, 20, 30))
+        pg.draw.rect(canvas, color, (125, 72, 20, 30))
+        pg.draw.rect(canvas, color, (34, 92, 132, 96), border_radius=18)
     elif name == "star":
         _star(canvas, (100, 108), 100, "#e18a1e")
         _star(canvas, (100, 98), 98, color)
@@ -129,29 +146,68 @@ def _score(value):
     return box
 
 
-@lru_cache(maxsize=8)
-def _action(label, primary, hovered):
+@lru_cache(maxsize=4)
+def _details(name, targets, shots):
+    parts = [_text(name, 26), _text(f"TARGETS {targets}", 26, MINT), _text(f"SHOTS {shots}", 26, GOLD)]
+    width = sum(part.get_width() for part in parts) + 2*30 + 56
+    box = _box((width, 52), 26, INK, RIM, "#0a1729")
+    x = 28
+    for part in parts:
+        box.blit(part, part.get_rect(midleft=(x, 27)))
+        x += part.get_width() + 30
+    return box
+
+
+@lru_cache(maxsize=32)
+def action_button(label, icon, primary, hovered):
+    """The large button shared by menus, pause and results."""
     face = _box(hd(settings.RETRY_RECT[2:]), 31,
                 ("#ffe37a" if hovered else GOLD) if primary else ("#386087" if hovered else "#294766"),
                 "#fff3aa" if primary else (MINT if hovered else "#507298"),
                 "#d8861e" if primary else "#0c1b33")
     ink = INK if primary else WHITE
-    icon = _icon("retry" if primary else "levels", 42, ink)
+    image = _icon(icon, 42, ink)
     title = _text(label, 42 if primary else 36, ink)
     x = (face.get_width()-title.get_width()-58)//2
-    face.blit(icon, (x, 27))
+    face.blit(image, (x, 27))
     face.blit(title, title.get_rect(midleft=(x+58, 48)))
     return face
 
 
-@lru_cache(maxsize=3)
-def _panel(state):
-    panel = _box((648, 606), 56, PANEL, RIM, "#0a172c")
-    title = {"paused": "Paused", "won": "Level cleared!", "lost": "Out of birds!"}[state]
-    _center(panel, _text(title, 80), (324, 145))
-    for x in (62, 510):
-        pg.draw.rect(panel, RIM, (x, 236, 76, 3), border_radius=1)
-    for x, y, size in ((135, 65, 14), (195, 35, 24), (453, 35, 24), (513, 65, 14)):
+def draw_button(screen, rect, label, icon, primary, dwell, key):
+    hovered = dwell.hover == key
+    screen.blit(action_button(label, icon, primary, hovered), hd(rect.topleft))
+    if hovered and dwell.progress:
+        x, y = hd(rect.bottomleft)
+        pg.draw.rect(screen, MINT, (x, y+12, round(hd(rect.size)[0]*dwell.progress), 7),
+                     border_radius=3)
+
+
+def draw_control(screen, icon, center, dwell, key):
+    here = hd(center)
+    hovered = dwell.hover == key
+    _center(screen, _control(icon, hovered), here)
+    if hovered and dwell.progress:
+        bounds = pg.Rect(0, 0, 112, 112)
+        bounds.center = here
+        pg.draw.arc(screen, MINT, bounds, pi/2, pi/2+2*pi*dwell.progress, 7)
+
+
+def star_row(screen, center, size, earned, gap=14):
+    left = center[0] - size - gap
+    for i in range(3):
+        color = GOLD if i < earned else "#3a5573"
+        if i < earned:
+            _center(screen, _icon("star", size, color), (left + i*(size+gap), center[1]))
+        else:
+            _star(screen, (left + i*(size+gap), center[1]), size//2, color)
+
+
+@lru_cache(maxsize=4)
+def _panel(title):
+    panel = _box((700, 760), 56, PANEL, RIM, "#0a172c")
+    _center(panel, _text(title, 76), (350, 145))
+    for x, y, size in ((161, 65, 14), (221, 35, 24), (479, 35, 24), (539, 65, 14)):
         pg.draw.polygon(panel, GOLD if size == 24 else MINT,
                         [(x, y-size//2), (x+size//3, y), (x, y+size//2), (x-size//3, y)])
     return panel
@@ -190,16 +246,30 @@ def camera_notice(status, visible, modal=False):
     return box
 
 
-class HUD:
+@dataclass(frozen=True)
+class Status:
+    """Everything the play interface shows about the current attempt."""
+    name: str
+    score: int
+    targets: int
+    shots: int
+    finished: bool = False
+    won: bool = False
+    stars: int = 0
+    best: int = 0
+    new_best: bool = False
+    has_next: bool = False
+    lost_title: str = "Out of birds!"
+
+
+class HUD(Dwell):
     def __init__(self):
+        super().__init__()
         self.guide = True
         self.paused = False
         self.retry = pg.Rect(settings.RETRY_RECT)
-        self.switch = self.retry.move(0, 80)
-        self.hover = None
-        self.started = 0
-        self.used = False
-        self.progress = 0
+        self.primary = self.retry.move(0, -settings.BUTTON_GAP)
+        self.levels = self.retry.move(0, settings.BUTTON_GAP)
 
     def _controls(self, finished):
         if finished:
@@ -209,63 +279,61 @@ class HUD:
             yield "guide", "eye" if self.guide else "off", settings.GUIDE_CENTER
             yield "minimize", "minimize", settings.MINIMIZE_CENTER
 
-    def _hit(self, state, finished):
-        point = pg.Vector2(state.x, state.y)
+    def _buttons(self, finished, has_next):
+        """Yield key, rectangle, label, icon and whether it is the main choice."""
+        if not (self.paused or finished):
+            return
+        if self.paused:
+            yield "resume", self.primary, "Resume", "resume", True
+        elif has_next:
+            yield "next", self.primary, "Next level", "resume", True
+        yield ("retry", self.retry, "Restart" if self.paused else "Play again", "retry",
+               not self.paused and not has_next)
+        yield "levels", self.levels, "Levels", "levels", False
+
+    def _hit(self, state, finished, has_next=False):
         if not state.visible:
             return None
+        point = pg.Vector2(state.x, state.y)
         for key, _, center in self._controls(finished):
             if point.distance_to(center) <= settings.CONTROL_RADIUS:
                 return key
-        if self.paused or finished:
-            if self.retry.collidepoint(point):
-                return "retry"
-            if self.switch.collidepoint(point):
-                return "switch"
+        for key, rect, *_ in self._buttons(finished, has_next):
+            if rect.collidepoint(point):
+                return key
         return None
 
-    def read(self, state: PointerState, finished: bool):
-        """Trigger once each time the pointer is held over a control."""
-        hover = self._hit(state, finished)
-        if self.hover != hover:
-            self.hover = hover
-            self.started = state.timestamp_ms
-            self.progress = 0
-            self.used = False
-        if hover is None or self.used:
-            return None
-        self.progress = (state.timestamp_ms - self.started) / settings.RETRY_HOLD_MS
-        if self.progress >= 1:
-            self.used = True
-            self.progress = 0
-            return hover
-        return None
+    def read(self, state: PointerState, finished: bool, has_next=False):
+        return self.select(self._hit(state, finished, has_next), state.timestamp_ms)
 
-    def draw(self, screen, score, finished, won, other_level):
-        modal = self.paused or finished
+    def draw(self, screen, status: Status):
+        modal = self.paused or status.finished
         screen.fill((3, 10, 29, 157) if modal else (0, 0, 0, 0))
-        for key, icon, center in self._controls(finished):
-            here = hd(center)
-            _center(screen, _control(icon, self.hover == key), here)
-            if self.hover == key and self.progress:
-                bounds = pg.Rect(0, 0, 112, 112)
-                bounds.center = here
-                pg.draw.arc(screen, MINT, bounds, pi/2, pi/2+2*pi*self.progress, 7)
+        for key, icon, center in self._controls(status.finished):
+            draw_control(screen, icon, center, self, key)
 
-        points = _score(score)
+        points = _score(status.score)
         if not modal:
-            screen.blit(points, points.get_rect(topright=(screen.get_width()-32, 34)))
+            right = screen.get_width()-32
+            screen.blit(points, points.get_rect(topright=(right, 34)))
+            details = _details(status.name, status.targets, status.shots)
+            screen.blit(details, details.get_rect(topright=(right, 132)))
             return
 
-        state = "paused" if self.paused else ("won" if won else "lost")
-        screen.blit(_panel(state), (636, 246))
-        _center(screen, _medal(state), (960, 246))
-        _center(screen, points, (960, 482))
-        for key, rect, label in (
-            ("retry", self.retry, "Restart" if self.paused else "Play again"),
-            ("switch", self.switch, other_level),
-        ):
-            screen.blit(_action(label, key == "retry", self.hover == key), hd(rect.topleft))
-            if self.hover == key and self.progress:
-                x, y = hd(rect.bottomleft)
-                pg.draw.rect(screen, MINT, (x, y+12, round(hd(rect.size)[0]*self.progress), 7),
-                             border_radius=3)
+        state = "paused" if self.paused else ("won" if status.won else "lost")
+        title = {"paused": "Paused", "won": "Level cleared!", "lost": status.lost_title}[state]
+        screen.blit(_panel(title), (610, 130))
+        _center(screen, _medal(state), (960, 130))
+        if state == "won":
+            star_row(screen, (960, 345), 72, status.stars)
+        _center(screen, points, (960, 444 if state == "won" else 400))
+        if state == "lost":
+            note = f"{status.targets} target{'s' * (status.targets != 1)} left"
+        elif status.new_best:
+            note = "New best score!"
+        else:
+            note = f"Best {status.best:,}"
+        if state != "paused" and not status.has_next:
+            _center(screen, _text(note, 36, MINT), hd(self.primary.center))
+        for key, rect, label, icon, main in self._buttons(status.finished, status.has_next):
+            draw_button(screen, rect, label, icon, main, self, key)

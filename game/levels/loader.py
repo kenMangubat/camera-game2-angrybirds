@@ -10,7 +10,22 @@ from game.entities.clunkers import CLUNKERS, Clunker
 from game.entities.critters import CRITTERS, Ember
 
 DATA = Path(__file__).resolve().parent / "data"
-FIRST_LEVEL = DATA / "level_01.json"
+
+
+def campaign_path(number: int) -> Path:
+    return DATA / f"level_{number:02}.json"
+
+
+def next_level(path: Path) -> Path | None:
+    """Return the next campaign level, if it has been made."""
+    prefix, _, number = path.stem.partition("_")
+    if prefix != "level" or not number.isdigit():
+        return None
+    following = campaign_path(int(number) + 1)
+    return following if following.is_file() else None
+
+
+FIRST_LEVEL = campaign_path(1)
 TOWER = DATA / "tower.json"
 ABILITY_YARD = DATA / "ability_yard.json"
 
@@ -56,9 +71,9 @@ def load_level(path: Path = FIRST_LEVEL) -> Level:
         require(isinstance(name, str) and name in CRITTERS, f"critters[{i}]",
                 f"one of {', '.join(CRITTERS)}")
     cast = data.get("cast", "classic")
-    require(cast in ("classic", "comets"), "cast", "classic or comets")
-    require(cast == "comets" or set(data["critters"]) == {"ember"}, "cast",
-            "comets when a level uses critters other than ember")
+    require(cast in ("classic", "flock"), "cast", "classic or flock")
+    require(cast == "flock" or set(data["critters"]) == {"ember"}, "cast",
+            "flock when a level uses critters other than ember")
 
     blocks = []
     for i, item in enumerate(data["blocks"]):

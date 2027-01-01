@@ -1,6 +1,6 @@
 # Fingerfling
 
-A slingshot physics game controlled by your hand through a webcam. The game opens **Meadow Tower**. Knock out all three pigs with up to three birds. Switch to **Practice hut** in the pause menu to play level 1, First Fling, or to **Ability Yard** to try all five comet critters against glass, wood, metal and the boss robot.
+A slingshot physics game controlled by your hand through a webcam. Choose **Play** on the main menu, then pick a level. Level 1, **First Fling**, is ready, and levels 2 to 10 are on the way. Two practice levels are always open: **Meadow Tower**, and **Ability Yard** for trying all five Fingerfling birds against glass, wood, metal and the boss boar.
 
 ![Meadow Tower gameplay](meadow.png)
 
@@ -34,7 +34,7 @@ The mirrored webcam fills the playfield behind the slingshot and targets. White 
 1. Show your whole hand to the camera. Point your index finger to move the dot.
 2. Hold the dot over the loaded bird for half a second with your finger straight.
 3. Move down and left, steady the dotted path on the structure, then curl your index finger to launch. Straighten it before grabbing the next bird.
-4. In Ability Yard, a green ring around a flying critter means its ability is ready. Straighten your finger and curl it again before the critter hits something.
+4. In Ability Yard, a green ring around a flying bird means its ability is ready. Straighten your finger and curl it again before the bird hits something.
 
 Hold the dot over a button for one second to press it. Losing your hand for 200 ms cancels a pull without spending a bird. The game processes frames locally in memory. It never records or uploads video.
 
@@ -42,7 +42,9 @@ Press **C** to try the next camera. To start with a particular camera, use `pyth
 
 ### Buttons and keys
 
-The eye turns the aiming guide on or off. Pause to resume, restart, or change levels. After a win or loss, choose **Play again** to retry. Press **R** to restart at any time or **Esc** to quit.
+The eye turns the aiming guide on or off. Pause to resume, restart or return to the level list. After a win or loss, choose **Play again** or **Levels**. The top right shows your score, the targets left and the shots left.
+
+A win earns three stars with two or more critters left, two stars with one left and one star with none left. Your best stars and scores are saved in `%LOCALAPPDATA%\Fingerfling\save.json`. Delete that file to start over. Press **R** to restart at any time or **Esc** to quit.
 
 ### Window
 
@@ -65,7 +67,7 @@ main.py          Starts the game
 game/
   vision/        Webcam, hand tracking and gestures
   physics/       Gravity, collisions and damage
-  entities/      Critters, robots, blocks and slingshot
+  entities/      Birds, pigs, blocks and slingshot
   levels/        The ten levels
   ui/            Menus, score and screens
 assets/          Images, sounds and fonts

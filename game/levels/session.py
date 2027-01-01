@@ -37,6 +37,14 @@ class Session:
                 + (len(self.level.clunkers) - pigs) * settings.PIG_POINTS + bonus)
 
     @property
+    def stars(self) -> int:
+        return min(3, 1 + len(self.critters)) if self.result == Result.WON else 0
+
+    @property
+    def targets_left(self) -> int:
+        return sum(not isinstance(item, Block) for item in self.world.targets.values())
+
+    @property
     def finished(self) -> bool:
         return self.result == Result.LOST or self.victory_steps >= settings.VICTORY_STEPS
 

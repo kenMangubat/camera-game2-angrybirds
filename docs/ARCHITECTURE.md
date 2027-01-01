@@ -2,7 +2,7 @@
 
 This is the technical guide for any developer or AI assistant working on the game. Read it before writing code. [INSTRUCTIONS.md](INSTRUCTIONS.md) defines what the game does; this file defines how it is built and where each file goes.
 
-**Current state** — Milestone 4 is complete. The prototype opens Meadow Tower with webcam input by default. First Fling (Practice hut) and Ability Yard are available from the pause menu. Ability Yard has all five critters, every block material and the boss. The webcam is the only input; there is no mouse mode. Use `--check` for the package check. Files marked *planned* below have not been written.
+**Current state** — Milestone 5 is complete. The game opens on the main menu with webcam input. Level select offers First Fling as level 1, shows levels 2 to 10 as coming soon, and lists Meadow Tower and Ability Yard as practice. Ability Yard has all five critters, every block material and the boss. The webcam is the only input; there is no mouse mode. Use `--check` for the package check. Files marked *planned* below have not been written.
 
 ## 1. Rules
 
@@ -62,27 +62,32 @@ game/
     slingshot.py             Grab, pull and launch state machine
   levels/
     loader.py                Reads and validates the playable layouts
-    session.py               One attempt, critter queue, score, win and loss
+    session.py               One attempt, critter queue, score, stars, win and loss
+    progress.py              Best stars and scores, unlocking and save.json
     data/level_01.json       First Fling
     data/tower.json          Meadow Tower prototype layout
     data/ability_yard.json   Practice level for abilities and materials
   ui/
-    scenes.py                Play view, sprites, trajectory and level switching
-    hud.py                   Pause, aiming guide toggle, score and end controls
-    widgets.py               planned  Buttons pressed by holding the pointer
+    flow.py                  Moves between menu, help, level select and play
+    menus.py                 Main menu, how to play and level select
+    poster.py                Original main menu artwork, drawn in code
+    scenes.py                Play view, sprites, trajectory and score pop-ups
+    hud.py                   Controls, counters, pause and results, shared button art
+    widgets.py               Buttons pressed by holding the pointer
     assets.py                Temporary scenery, sprites and font loading
-    cast.py                  Original comet critters and scrap robots, drawn in code
+    cast.py                  Original Fingerfling birds and pigs, drawn in code
 assets/
   images/  sounds/  fonts/   Original or properly licensed files only
   images/characters.png      Prototype sprite sheet adapted from supplied screenshots
   fonts/DejaVuSans-Bold.ttf  Bundled with LICENSE_DEJAVU
   fonts/LilitaOne-Regular.ttf  Bundled with OFL-LilitaOne.txt
-  images/icon.png            planned  Window and taskbar icon, 256 x 256
-  images/icon.ico            planned  Icon for the .exe (section 14)
+  images/icon.png            Window and taskbar icon, 256 x 256
+  images/icon.ico            Icon for the .exe (section 14)
   models/hand_landmarker.task  Bundled hand model (section 6)
 docs/                        README, INSTRUCTIONS, ARCHITECTURE
 others/
   requirements.txt  .gitignore
+  make_icon.py               Draws icon.png and icon.ico
   tests/test_*.py            Automated tests
 ```
 
@@ -277,7 +282,7 @@ Positions are object centres, in game coordinates. Angles are in degrees.
 }
 ```
 
-A block's `material` is `wood`, `glass` or `metal`. A Clunker's `type` is `normal` or `boss`. The optional `cast` chooses the character art. `classic`, the default, uses `characters.png` and allows only `ember`. `comets` uses the original characters in `game/ui/cast.py`. Use `comets` for every new level.
+A block's `material` is `wood`, `glass` or `metal`. A Clunker's `type` is `normal` or `boss`. The optional `cast` chooses the character art. `classic`, the default, uses `characters.png` and allows only `ember`. `flock` uses the original Fingerfling birds and pigs in `game/ui/cast.py`. Use `flock` for every new level. Launchers are always birds and targets are always pigs; do not replace them with other kinds of character.
 
 `joints` is for levels 4 and 7. Each entry has `type` (`"pivot"` or `"rope"`), `a` and `b` (a block index, or `null` for the fixed world), and an `anchor_a` and `anchor_b` measured from each block's centre, or in world coordinates for `null`.
 
@@ -292,7 +297,11 @@ The loader rejects unknown materials, critters and joint types, and names the fi
 - **Save:** best stars and score per level in `%LOCALAPPDATA%\Fingerfling\save.json`. If it is missing or damaged, start fresh without crashing.
 - **Unlocking:** winning a level unlocks the next.
 
-The prototype records the win immediately and runs one more simulated second to show the collapse. The score is live for each attempt. Click a control or hover for one second. Press R at any time to retry. The remaining scenes, stars and saving are scheduled for milestone 5.
+The session records the win immediately and runs one more simulated second to show the collapse. `PlayScene` saves the win once, when the results appear or when the player leaves early. The score is live for each attempt. Hold the pointer over a control for one second. Press R at any time to retry.
+
+`Progress` keeps the best stars and best score separately, keyed by file name such as `level_01`. It replaces the save in one step, renames an unreadable save to `save.damaged.json`, and logs write failures without stopping the game. Tests must pass a temporary path and never touch the player's save.
+
+`Game` in `flow.py` owns the scenes. After every change of scene it calls `wait_for_exit()`, so a resting finger cannot press a button that appears under it. Adding `level_02.json` and later files is enough to make them appear in level select and behind the Next level button.
 
 Scenes change in this order: Menu -> Level select -> Play -> Result -> Play or Level select.
 
@@ -399,7 +408,7 @@ Use case: background-extraction. The five user-uploaded screenshots are the sour
 
 </details>
 
-**Icon.** Two files are needed, both made from the same original artwork:
+**Icon.** `python others/make_icon.py` draws the original hummingbird icon and writes both files. Edit that script to change the design:
 
 | File | Where it appears |
 | --- | --- |

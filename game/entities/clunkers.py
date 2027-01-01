@@ -1,4 +1,4 @@
-"""The normal scrap robot and the boss."""
+"""The normal Clunker pig and the boss boar."""
 
 from dataclasses import dataclass
 

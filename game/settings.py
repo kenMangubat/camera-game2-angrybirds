@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-APP_VERSION = "0.3.0"
+APP_VERSION = "0.5.0"
 APP_ID = "Fingerfling.Game"
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
 ICON_PATH = ASSETS / "images" / "icon.png"
@@ -99,7 +99,10 @@ PREVIEW_STEPS = 120
 PREVIEW_INTERVAL = 5
 VICTORY_STEPS = PHYSICS_HZ
 BURST_STEPS = PHYSICS_HZ // 3
-RETRY_RECT = (480, 382, 320, 64)
+RETRY_RECT = (480, 410, 320, 64)
+BUTTON_GAP = 80
+POINTS_STEPS = PHYSICS_HZ
+CAMPAIGN_LEVELS = 10
 SCENERY_SEED = 17
 PIG_POINTS = 500
 BLOCK_POINTS = 50

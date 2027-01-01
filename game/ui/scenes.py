@@ -9,19 +9,18 @@ from game import settings
 from game.entities.blocks import Block, Glass, Metal
 from game.entities.clunkers import Boss
 from game.entities.slingshot import Phase
-from game.levels.loader import ABILITY_YARD, FIRST_LEVEL, TOWER, load_level
+from game.levels.loader import TOWER, load_level, next_level
+from game.levels.progress import Progress
 from game.levels.session import Result, Session
 from game.ui import assets, cast
-from game.ui.hud import HUD
+from game.ui.hud import HUD, MINT, WHITE, Status, _center, _text
 from game.vision.pointer import PointerState
 
 
-# The pause and result menus step through these in order.
-LEVELS = {TOWER: "Meadow Tower", FIRST_LEVEL: "Practice hut", ABILITY_YARD: "Ability Yard"}
-
-
 class PlayScene:
-    def __init__(self, level_path=TOWER):
+    def __init__(self, level_path=TOWER, progress=None):
+        self.progress = progress or Progress()
+        self.session = None
         self.background = assets.landscape()
         self.fork = assets.slingshot()
         self.hud = HUD()
@@ -29,23 +28,25 @@ class PlayScene:
         atlas = assets.characters()
         self.birds = [assets.fit(sprite, width) for sprite, width in zip(atlas[:3], (44, 46, 39))]
         self.pigs = atlas[3:]
-        self._load(level_path)
+        self.open(level_path)
 
-    def _load(self, path):
+    def open(self, path):
+        self._record()
         self.level = load_level(path)
-        paths = list(LEVELS)
-        self.other = paths[(paths.index(path) + 1) % len(paths)]
+        self.key = path.stem
+        self.next_path = next_level(path)
+        self.session = None
         self.sprites = {}
         for block in self.level.blocks:
             for damaged in (False, True):
                 self.sprites[block, damaged] = assets.beam(block, damaged)
-        self.comets = None
-        if self.level.cast == "comets":
-            self.comets = {c.name: cast.comet(c.name, c.radius) for c in self.level.critters}
-            self.comets["spark"] = cast.comet("spark", settings.TRIO_RADIUS)
+        self.flock = None
+        if self.level.cast == "flock":
+            self.flock = {c.name: cast.bird(c.name, c.radius) for c in self.level.critters}
+            self.flock["spark"] = cast.bird("spark", settings.TRIO_RADIUS)
         for i, pig in enumerate(self.level.clunkers):
-            if self.comets:
-                self.sprites[pig, False] = cast.robot(pig.radius, isinstance(pig, Boss))
+            if self.flock:
+                self.sprites[pig, False] = cast.hog(pig.radius, isinstance(pig, Boss))
                 continue
             size = round(pig.radius*2)
             self.sprites[pig, False] = pg.transform.smoothscale(
@@ -53,7 +54,20 @@ class PlayScene:
             )
         self.restart()
 
+    def _record(self):
+        """Save a win once, including one left before the results appear."""
+        if self.session and self.session.result == Result.WON and not self.recorded:
+            self.recorded = True
+            self.new_best = self.progress.record(self.key, self.session.stars, self.session.score)
+
+    @property
+    def modal(self):
+        return self.hud.paused or self.session.finished
+
     def restart(self):
+        self._record()
+        self.recorded = self.new_best = False
+        self.points = []
         self.session = Session(self.level)
         self.hud.paused = False
         self.bursts = []
@@ -76,8 +90,9 @@ class PlayScene:
     def update(self, state: PointerState, seconds: float):
         if not state.visible:
             self.session.sling.cancel_pull()
-        action = self.hud.read(state, self.session.finished)
-        if action == "pause":
+        has_next = self.next_path is not None and self.session.result == Result.WON
+        action = self.hud.read(state, self.session.finished, has_next)
+        if action in ("pause", "resume"):
             self.hud.paused = not self.hud.paused
             return
         if action == "minimize":
@@ -88,9 +103,9 @@ class PlayScene:
         elif action == "retry":
             self.restart()
             return
-        elif action == "switch":
-            self._load(self.other)
-            return
+        elif action in ("levels", "next"):
+            self._record()
+            return action
         if self.session.finished or self.hud.paused:
             return
         if self.hud.hover:
@@ -118,18 +133,23 @@ class PlayScene:
             color = ("#bff0ff" if isinstance(item, Glass) else "#c3d0db" if isinstance(item, Metal)
                      else assets.GOLD if isinstance(item, Block) else assets.MINT)
             self.bursts.append((step, pg.Vector2(pos), color))
+            self.points.append((step, pg.Vector2(pos), settings.BLOCK_POINTS
+                                if isinstance(item, Block) else settings.PIG_POINTS))
         world.breaks.clear()
         self.blasts += world.blasts
         world.blasts.clear()
         self.blasts = [b for b in self.blasts if world.steps - b[0] < settings.BURST_STEPS]
         self.bursts = [b for b in self.bursts if world.steps - b[0] < settings.BURST_STEPS]
+        self.points = [p for p in self.points if world.steps - p[0] < settings.POINTS_STEPS]
+        if self.session.finished:
+            self._record()
 
     def _bird(self, screen, index, point):
-        if self.comets:
+        if self.flock:
             name = self.level.critters[index].name
             if name == "trio" and len(self.session.world.flyers) > 1 and index == self.active_bird:
                 name = "spark"
-            sprite = self.comets[name]
+            sprite = self.flock[name]
             screen.blit(sprite, sprite.get_rect(center=(round(point[0]), round(point[1]))))
             return
         bird = self.birds[index % len(self.birds)]
@@ -207,5 +227,18 @@ class PlayScene:
                 pg.draw.line(screen, color, inner, inner + ray * (18*(1-fraction)), 3)
 
     def draw_hud(self, overlay):
-        self.hud.draw(overlay, self.session.score, self.session.finished,
-                      self.session.result == Result.WON, LEVELS[self.other])
+        session = self.session
+        won = session.result == Result.WON
+        self.hud.draw(overlay, Status(
+            self.level.name, session.score, session.targets_left, len(session.critters),
+            session.finished, won, session.stars, self.progress.best(self.key), self.new_best,
+            won and self.next_path is not None))
+        if self.modal:
+            return
+        for start, center, value in self.points:
+            rise = (session.world.steps - start) / settings.POINTS_STEPS
+            label = _text(f"+{value}", 44 if value >= settings.PIG_POINTS else 28,
+                          MINT if value >= settings.PIG_POINTS else WHITE)
+            x, y = assets.hd(center - pg.Vector2(0, 24 + 40*rise))
+            x = max(60, min(x, overlay.get_width()-60))
+            _center(overlay, label, (x, max(210, y)))

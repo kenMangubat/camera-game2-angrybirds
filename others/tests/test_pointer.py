@@ -130,7 +130,7 @@ class WindowTests(unittest.TestCase):
         scene.session.result = Result.LOST
         scene.draw_hud(overlay)
         self.assertEqual(overlay.get_at((0, 0)).a, 157)
-        for action, point in (("retry", scene.retry.center), ("switch", scene.hud.switch.center),
+        for action, point in (("retry", scene.retry.center), ("levels", scene.hud.levels.center),
                               ("minimize", settings.PAUSE_CENTER)):
             self.assertEqual(overlay.get_at(hd(point)).a, 255)
             self.assertEqual(scene.hud._hit(PointerState(*point, True, False, 0), True), action)
@@ -151,7 +151,7 @@ class WindowTests(unittest.TestCase):
             self.assertLessEqual(notice.get_height(), 180)
             self.assertLess(notice.get_width(), 1100)
 
-    def test_tower_hud_pauses_toggles_and_switches_levels(self):
+    def test_tower_hud_pauses_toggles_and_resumes(self):
         pygame.font.init()
         self.addCleanup(pygame.font.quit)
         scene = PlayScene()
@@ -176,15 +176,8 @@ class WindowTests(unittest.TestCase):
         press(settings.PAUSE_CENTER)
         self.assertFalse(scene.hud.paused)
         press(settings.PAUSE_CENTER)
-        press(scene.hud.switch.center)
-        self.assertEqual(len(scene.level.clunkers), 1)
+        press(scene.hud.primary.center)
         self.assertFalse(scene.hud.paused)
-        press(settings.PAUSE_CENTER)
-        press(scene.hud.switch.center)
-        self.assertEqual(scene.level.name, "Ability Yard")
-        press(settings.PAUSE_CENTER)
-        press(scene.hud.switch.center)
-        self.assertEqual(scene.level.name, "Meadow Tower")
 
     def test_tower_win_and_restart_clear_score(self):
         pygame.font.init()
@@ -288,7 +281,7 @@ class WindowTests(unittest.TestCase):
             patch.object(pygame.event, "get", side_effect=events),
             patch.object(pygame.display, "toggle_fullscreen") as toggle,
             patch.object(pygame.display, "iconify") as iconify,
-            patch.object(PlayScene, "pause") as pause,
+            patch.object(app.Game, "pause") as pause,
         ):
             self.assertEqual(app.run(FakeTracker()), 0)
         for action in (toggle, iconify, pause):
