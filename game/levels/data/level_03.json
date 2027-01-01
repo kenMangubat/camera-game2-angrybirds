@@ -1,0 +1,23 @@
+{
+  "id": 3,
+  "name": "Greenhouse",
+  "critters": ["ember", "ember", "trio"],
+  "blocks": [
+    {"material": "glass", "x": 640, "y": 595, "w": 14, "h": 90, "angle": 0},
+    {"material": "glass", "x": 760, "y": 595, "w": 14, "h": 90, "angle": 0},
+    {"material": "glass", "x": 880, "y": 595, "w": 14, "h": 90, "angle": 0},
+    {"material": "glass", "x": 1000, "y": 595, "w": 14, "h": 90, "angle": 0},
+    {"material": "glass", "x": 1120, "y": 595, "w": 14, "h": 90, "angle": 0},
+    {"material": "glass", "x": 760, "y": 543, "w": 254, "h": 14, "angle": 0},
+    {"material": "glass", "x": 1060, "y": 543, "w": 136, "h": 14, "angle": 0},
+    {"material": "glass", "x": 705, "y": 501, "w": 14, "h": 70, "angle": 0},
+    {"material": "glass", "x": 815, "y": 501, "w": 14, "h": 70, "angle": 0},
+    {"material": "glass", "x": 760, "y": 459, "w": 140, "h": 14, "angle": 0}
+  ],
+  "clunkers": [
+    {"type": "normal", "x": 700, "y": 620, "radius": 20},
+    {"type": "normal", "x": 940, "y": 620, "radius": 20},
+    {"type": "normal", "x": 760, "y": 516, "radius": 20}
+  ],
+  "joints": []
+}

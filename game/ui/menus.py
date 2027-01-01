@@ -83,8 +83,7 @@ class Menu(_Screen):
 
     def __init__(self):
         super().__init__()
-        self.artwork = poster.scene()
-        self.flyers = poster.flyers()
+        self.artwork, self.flyers = poster.scene()
         self.seconds = 0.0
         self.play = pg.Rect(settings.RETRY_RECT).move(0, -settings.BUTTON_GAP)
         self.help = self.play.move(0, settings.BUTTON_GAP)
@@ -106,7 +105,6 @@ class Menu(_Screen):
         super().draw_hud(overlay)
         for i, (sprite, (x, y)) in enumerate(self.flyers):
             _center(overlay, sprite, (x, y + round(12*sin(self.seconds*2.4 + i*1.9))))
-        _center(overlay, _title("Fingerfling", 200), (960, 235))
         draw_button(overlay, self.play, "Play", "resume", True, self.dwell, "play")
         draw_button(overlay, self.help, "How to play", "help", False, self.dwell, "help")
         draw_button(overlay, self.quit, "Quit", "quit", False, self.dwell, "quit")

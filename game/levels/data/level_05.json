@@ -1,0 +1,20 @@
+{
+  "id": 5,
+  "name": "The Well",
+  "critters": ["boulder", "boulder", "ember"],
+  "blocks": [
+    {"material": "metal", "x": 880, "y": 585, "w": 26, "h": 110, "angle": 0},
+    {"material": "metal", "x": 1060, "y": 585, "w": 26, "h": 110, "angle": 0},
+    {"material": "metal", "x": 880, "y": 485, "w": 26, "h": 90, "angle": 0},
+    {"material": "metal", "x": 1060, "y": 485, "w": 26, "h": 90, "angle": 0},
+    {"material": "wood", "x": 1140, "y": 605, "w": 20, "h": 70, "angle": 0},
+    {"material": "wood", "x": 1220, "y": 605, "w": 20, "h": 70, "angle": 0},
+    {"material": "wood", "x": 1180, "y": 560, "w": 120, "h": 20, "angle": 0}
+  ],
+  "clunkers": [
+    {"type": "normal", "x": 935, "y": 620, "radius": 20},
+    {"type": "normal", "x": 1005, "y": 620, "radius": 20},
+    {"type": "normal", "x": 1180, "y": 530, "radius": 20}
+  ],
+  "joints": []
+}

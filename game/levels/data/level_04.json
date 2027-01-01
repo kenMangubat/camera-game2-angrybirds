@@ -1,0 +1,19 @@
+{
+  "id": 4,
+  "name": "Seesaw Yard",
+  "critters": ["dash", "dash", "ember"],
+  "blocks": [
+    {"material": "metal", "x": 900, "y": 597, "w": 16, "h": 86, "angle": 0},
+    {"material": "wood", "x": 900, "y": 541, "w": 380, "h": 18, "angle": 0},
+    {"material": "glass", "x": 730, "y": 595, "w": 14, "h": 90, "angle": 0},
+    {"material": "glass", "x": 1070, "y": 595, "w": 14, "h": 90, "angle": 0}
+  ],
+  "clunkers": [
+    {"type": "normal", "x": 750, "y": 512, "radius": 20},
+    {"type": "normal", "x": 1050, "y": 512, "radius": 20},
+    {"type": "normal", "x": 820, "y": 620, "radius": 20}
+  ],
+  "joints": [
+    {"type": "pivot", "a": null, "b": 1, "anchor_a": [900, 541], "anchor_b": [0, 0]}
+  ]
+}

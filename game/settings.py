@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-APP_VERSION = "0.5.0"
+APP_VERSION = "0.6.0"
 APP_ID = "Fingerfling.Game"
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
 ICON_PATH = ASSETS / "images" / "icon.png"

@@ -31,13 +31,23 @@ ABILITY_YARD = DATA / "ability_yard.json"
 
 
 @dataclass(frozen=True)
+class Joint:
+    """Connect two blocks, or a block and the fixed world when an index is None."""
+    type: str
+    a: int | None
+    b: int | None
+    anchor_a: tuple[float, float]
+    anchor_b: tuple[float, float]
+
+
+@dataclass(frozen=True)
 class Level:
     id: int
     name: str
     critters: tuple[Ember, ...]
     blocks: tuple[Block, ...]
     clunkers: tuple[Clunker, ...]
-    cast: str = "classic"  # Which character art the play scene uses.
+    joints: tuple[Joint, ...] = ()
 
 
 def load_level(path: Path = FIRST_LEVEL) -> Level:
@@ -65,15 +75,10 @@ def load_level(path: Path = FIRST_LEVEL) -> Level:
         require(isinstance(data.get(key), list), key, "an array")
     require(data["critters"], "critters", "nonempty")
     require(data["clunkers"], "clunkers", "nonempty")
-    require(not data["joints"], "joints[0].type", "omitted (joints are unsupported)")
 
     for i, name in enumerate(data["critters"]):
         require(isinstance(name, str) and name in CRITTERS, f"critters[{i}]",
                 f"one of {', '.join(CRITTERS)}")
-    cast = data.get("cast", "classic")
-    require(cast in ("classic", "flock"), "cast", "classic or flock")
-    require(cast == "flock" or set(data["critters"]) == {"ember"}, "cast",
-            "flock when a level uses critters other than ember")
 
     blocks = []
     for i, item in enumerate(data["blocks"]):
@@ -99,5 +104,22 @@ def load_level(path: Path = FIRST_LEVEL) -> Level:
         numbers(item, field, ("x", "y", "radius"))
         clunkers.append(CLUNKERS[kind](item["x"], item["y"], item["radius"]))
 
+    joints = []
+    for i, item in enumerate(data["joints"]):
+        field = f"joints[{i}]"
+        require(isinstance(item, dict), field, "an object")
+        require(item.get("type") in ("pivot", "rope"), f"{field}.type", "pivot or rope")
+        for end in ("a", "b"):
+            index = item.get(end)
+            require(index is None or (type(index) is int and 0 <= index < len(blocks)),
+                    f"{field}.{end}", "a block index or null")
+            anchor = item.get(f"anchor_{end}")
+            require(isinstance(anchor, list) and len(anchor) == 2
+                    and all(type(v) in (int, float) and isfinite(v) for v in anchor),
+                    f"{field}.anchor_{end}", "two finite numbers")
+        require(item.get("a") != item.get("b"), f"{field}.b", "different from a")
+        joints.append(Joint(item["type"], item.get("a"), item.get("b"),
+                            tuple(item["anchor_a"]), tuple(item["anchor_b"])))
+
     return Level(data["id"], data["name"], tuple(CRITTERS[name]() for name in data["critters"]),
-                 tuple(blocks), tuple(clunkers), cast)
+                 tuple(blocks), tuple(clunkers), joints=tuple(joints))

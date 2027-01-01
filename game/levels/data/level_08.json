@@ -1,0 +1,25 @@
+{
+  "id": 8,
+  "name": "Scrap Bridge",
+  "critters": ["boulder", "dash", "dash"],
+  "blocks": [
+    {"material": "wood", "x": 650, "y": 570, "w": 16, "h": 140, "angle": 0},
+    {"material": "wood", "x": 780, "y": 570, "w": 16, "h": 140, "angle": 0},
+    {"material": "wood", "x": 910, "y": 570, "w": 16, "h": 140, "angle": 0},
+    {"material": "wood", "x": 930, "y": 570, "w": 16, "h": 140, "angle": 0},
+    {"material": "wood", "x": 1060, "y": 570, "w": 16, "h": 140, "angle": 0},
+    {"material": "wood", "x": 1190, "y": 570, "w": 16, "h": 140, "angle": 0},
+    {"material": "wood", "x": 780, "y": 492, "w": 278, "h": 16, "angle": 0},
+    {"material": "wood", "x": 1060, "y": 492, "w": 278, "h": 16, "angle": 0},
+    {"material": "glass", "x": 850, "y": 459, "w": 14, "h": 50, "angle": 0},
+    {"material": "glass", "x": 990, "y": 459, "w": 14, "h": 50, "angle": 0},
+    {"material": "metal", "x": 920, "y": 426, "w": 170, "h": 16, "angle": 0}
+  ],
+  "clunkers": [
+    {"type": "normal", "x": 715, "y": 464, "radius": 20},
+    {"type": "normal", "x": 920, "y": 464, "radius": 20},
+    {"type": "normal", "x": 1125, "y": 464, "radius": 20},
+    {"type": "normal", "x": 1000, "y": 620, "radius": 20}
+  ],
+  "joints": []
+}

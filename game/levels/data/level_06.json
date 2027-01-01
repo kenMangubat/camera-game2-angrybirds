@@ -1,0 +1,19 @@
+{
+  "id": 6,
+  "name": "Domino Lane",
+  "critters": ["dash", "dash", "trio"],
+  "blocks": [
+    {"material": "wood", "x": 660, "y": 575, "w": 18, "h": 130, "angle": 0},
+    {"material": "wood", "x": 760, "y": 565, "w": 18, "h": 150, "angle": 0},
+    {"material": "wood", "x": 860, "y": 555, "w": 18, "h": 170, "angle": 0},
+    {"material": "wood", "x": 960, "y": 545, "w": 18, "h": 190, "angle": 0},
+    {"material": "wood", "x": 1060, "y": 535, "w": 18, "h": 210, "angle": 0}
+  ],
+  "clunkers": [
+    {"type": "normal", "x": 810, "y": 620, "radius": 20},
+    {"type": "normal", "x": 910, "y": 620, "radius": 20},
+    {"type": "normal", "x": 1010, "y": 620, "radius": 20},
+    {"type": "normal", "x": 1120, "y": 620, "radius": 20}
+  ],
+  "joints": []
+}

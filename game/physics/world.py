@@ -53,6 +53,19 @@ class World:
             self.targets[shape] = item
             self.damage.health[shape] = item.health
 
+        shapes = list(self.targets)  # Blocks come first, in level order.
+        self.joints = []
+        for joint in level.joints:
+            a, b = (self.space.static_body if index is None else shapes[index].body
+                    for index in (joint.a, joint.b))
+            if joint.type == "pivot":
+                link = pymunk.PivotJoint(a, b, joint.anchor_a, joint.anchor_b)
+            else:
+                length = (a.local_to_world(joint.anchor_a) - b.local_to_world(joint.anchor_b)).length
+                link = pymunk.SlideJoint(a, b, joint.anchor_a, joint.anchor_b, 0, length)
+            self.space.add(link)
+            self.joints.append((joint.type, link))
+
     def steps_due(self, seconds: float) -> int:
         """Accumulate fractions of a step and discard excess time on slow frames."""
         self._fraction += min(seconds, settings.MAX_CATCH_UP) * settings.PHYSICS_HZ
@@ -159,10 +172,26 @@ class World:
         for shape in list(self.targets):
             if shape in self.damage.pending or self._outside(shape):
                 self.breaks.append((self.steps, self.targets[shape], tuple(shape.body.position)))
+                self._release(shape.body)
                 self.space.remove(shape, shape.body)
                 del self.targets[shape]
                 del self.damage.health[shape]
         self.damage.pending.clear()
+
+    def _release(self, body) -> None:
+        """Cut every joint on a broken block and wake what it was holding."""
+        for entry in [entry for entry in self.joints if body in (entry[1].a, entry[1].b)]:
+            self.joints.remove(entry)
+            for other in (entry[1].a, entry[1].b):
+                if other is not body and other.body_type == pymunk.Body.DYNAMIC:
+                    other.activate()
+            self.space.remove(entry[1])
+
+    def links(self):
+        """Yield each joint's type and its two ends in game coordinates."""
+        for kind, link in self.joints:
+            yield (kind, tuple(link.a.local_to_world(link.anchor_a)),
+                   tuple(link.b.local_to_world(link.anchor_b)))
 
     @property
     def still(self) -> bool:

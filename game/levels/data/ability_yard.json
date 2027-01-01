@@ -1,7 +1,6 @@
 {
   "id": 1,
   "name": "Ability Yard",
-  "cast": "flock",
   "critters": ["dash", "trio", "boulder", "nova", "ember"],
   "blocks": [
     {"material": "glass", "x": 600, "y": 595, "w": 16, "h": 90, "angle": 0},

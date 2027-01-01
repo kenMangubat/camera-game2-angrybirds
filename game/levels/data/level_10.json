@@ -1,0 +1,27 @@
+{
+  "id": 10,
+  "name": "Clunker HQ",
+  "critters": ["ember", "dash", "trio", "boulder", "nova"],
+  "blocks": [
+    {"material": "glass", "x": 590, "y": 600, "w": 14, "h": 80, "angle": 0},
+    {"material": "glass", "x": 680, "y": 600, "w": 14, "h": 80, "angle": 0},
+    {"material": "glass", "x": 635, "y": 553, "w": 120, "h": 14, "angle": 0},
+    {"material": "wood", "x": 795, "y": 585, "w": 20, "h": 110, "angle": 0},
+    {"material": "wood", "x": 885, "y": 585, "w": 20, "h": 110, "angle": 0},
+    {"material": "wood", "x": 840, "y": 520, "w": 130, "h": 20, "angle": 0},
+    {"material": "wood", "x": 795, "y": 470, "w": 20, "h": 80, "angle": 0},
+    {"material": "wood", "x": 885, "y": 470, "w": 20, "h": 80, "angle": 0},
+    {"material": "wood", "x": 840, "y": 420, "w": 130, "h": 20, "angle": 0},
+    {"material": "metal", "x": 1010, "y": 575, "w": 26, "h": 130, "angle": 0},
+    {"material": "metal", "x": 1190, "y": 575, "w": 26, "h": 130, "angle": 0},
+    {"material": "metal", "x": 1100, "y": 497, "w": 230, "h": 26, "angle": 0}
+  ],
+  "clunkers": [
+    {"type": "normal", "x": 635, "y": 620, "radius": 20},
+    {"type": "normal", "x": 840, "y": 620, "radius": 20},
+    {"type": "normal", "x": 840, "y": 490, "radius": 20},
+    {"type": "normal", "x": 1100, "y": 464, "radius": 20},
+    {"type": "boss", "x": 1100, "y": 606, "radius": 34}
+  ],
+  "joints": []
+}

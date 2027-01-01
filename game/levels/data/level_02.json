@@ -1,0 +1,26 @@
+{
+  "id": 2,
+  "name": "Twin Stacks",
+  "critters": ["ember", "ember", "ember", "dash"],
+  "blocks": [
+    {"material": "wood", "x": 715, "y": 590, "w": 20, "h": 100, "angle": 0},
+    {"material": "wood", "x": 805, "y": 590, "w": 20, "h": 100, "angle": 0},
+    {"material": "wood", "x": 760, "y": 530, "w": 130, "h": 20, "angle": 0},
+    {"material": "wood", "x": 715, "y": 480, "w": 20, "h": 80, "angle": 0},
+    {"material": "wood", "x": 805, "y": 480, "w": 20, "h": 80, "angle": 0},
+    {"material": "wood", "x": 760, "y": 430, "w": 130, "h": 20, "angle": 0},
+    {"material": "wood", "x": 975, "y": 590, "w": 20, "h": 100, "angle": 0},
+    {"material": "wood", "x": 1065, "y": 590, "w": 20, "h": 100, "angle": 0},
+    {"material": "wood", "x": 1020, "y": 530, "w": 130, "h": 20, "angle": 0},
+    {"material": "wood", "x": 975, "y": 480, "w": 20, "h": 80, "angle": 0},
+    {"material": "wood", "x": 1065, "y": 480, "w": 20, "h": 80, "angle": 0},
+    {"material": "wood", "x": 1020, "y": 430, "w": 130, "h": 20, "angle": 0},
+    {"material": "wood", "x": 890, "y": 412, "w": 330, "h": 16, "angle": 0}
+  ],
+  "clunkers": [
+    {"type": "normal", "x": 760, "y": 620, "radius": 20},
+    {"type": "normal", "x": 1020, "y": 620, "radius": 20},
+    {"type": "normal", "x": 890, "y": 384, "radius": 20}
+  ],
+  "joints": []
+}

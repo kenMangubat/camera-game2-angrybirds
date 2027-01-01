@@ -12,6 +12,7 @@ from game import settings
 from game.levels.loader import ABILITY_YARD, FIRST_LEVEL, TOWER, campaign_path, next_level
 from game.levels.progress import Progress
 from game.levels.session import Result
+from game.ui import assets
 from game.ui.flow import Game
 from game.vision.pointer import PointerState
 
@@ -85,13 +86,42 @@ class FlowTests(unittest.TestCase):
         self.point(*self.game.menu.quit.center, 3)
         self.assertFalse(self.game.quit)
 
-    def test_next_level_button_opens_the_unlocked_level(self):
+    def test_next_level_keeps_the_first_fling_birds(self):
         game = self.game
         game._open(FIRST_LEVEL)
-        game.play.next_path = ABILITY_YARD  # Stands in until level 2 is made.
+        game.draw(self.scenery, self.screen)
+        # The loaded bird and the first two reserves occupy the same positions.
+        lineup = self.screen.subsurface((99, 480, 160, 170))
+        original = pygame.image.tobytes(lineup, "RGBA")
         self.fire(90, 560)
         self.press(game.play.hud.primary.center)
-        self.assertEqual(game.play.key, "ability_yard")
+        self.assertEqual(game.play.key, "level_02")
+        self.assertEqual(pygame.image.tobytes(lineup, "RGBA"), original)
+
+    def test_every_level_uses_the_same_sprite_sheet(self):
+        atlas = assets.characters()
+        paths = [campaign_path(i) for i in range(1, settings.CAMPAIGN_LEVELS + 1)]
+        for path in [*paths, TOWER, ABILITY_YARD]:
+            with self.subTest(level=path.stem):
+                self.game._open(path)
+                self.game.draw(self.scenery, self.screen)
+                play = self.game.play
+                for i, pig in enumerate(play.level.clunkers):
+                    size = round(pig.radius * 2)
+                    expected = pygame.transform.smoothscale(atlas[3 + i % 3], (size, size))
+                    rect = expected.get_rect(center=(pig.x, pig.y))
+                    actual = self.screen.subsurface(rect)
+                    self.assertEqual(pygame.image.tobytes(actual, "RGBA"),
+                                     pygame.image.tobytes(expected, "RGBA"), f"pig {i}")
+                for i, critter in enumerate(play.level.critters):
+                    width = round((44, 46, 39)[i % 3] * critter.radius / settings.EMBER_RADIUS)
+                    expected = assets.fit(atlas[i % 3], width)
+                    self.screen.fill((0, 0, 0, 0))
+                    play._bird(self.screen, i, (500, 300))
+                    actual = self.screen.subsurface(self.screen.get_bounding_rect())
+                    expected = expected.subsurface(expected.get_bounding_rect())
+                    self.assertEqual(pygame.image.tobytes(actual, "RGBA"),
+                                     pygame.image.tobytes(expected, "RGBA"), f"bird {i}")
 
     def test_win_is_saved_when_left_early(self):
         self.game._open(FIRST_LEVEL)

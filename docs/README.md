@@ -1,14 +1,10 @@
 # Fingerfling
 
-A slingshot physics game controlled by your hand through a webcam. Choose **Play** on the main menu, then pick a level. Level 1, **First Fling**, is ready, and levels 2 to 10 are on the way. Two practice levels are always open: **Meadow Tower**, and **Ability Yard** for trying all five Fingerfling birds against glass, wood, metal and the boss boar.
+A slingshot physics game controlled by your hand through a webcam. Choose **Play** on the main menu, then pick a level. There are ten levels, and winning one unlocks the next. **Meadow Tower** and **Ability Yard** are always open for practice. Try all five shot types against glass, wood, metal and the boss pig in Ability Yard.
 
 ![Meadow Tower gameplay](meadow.png)
 
-The bird and pig appearances come from the supplied screenshots. The three birds share Ember's launch physics. The stone and ice finishes use the same damage rules as wood.
-
-## Planned features
-
-- Ten levels, each with a different structure
+Every level uses the red, yellow and black birds and green pigs from First Fling. Bird colors repeat in launch order. Shot abilities depend on the level's lineup. The stone and ice finishes in Meadow Tower use the same damage rules as wood.
 
 See the [game instructions](INSTRUCTIONS.md) for the controls, characters and levels.
 

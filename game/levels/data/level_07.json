@@ -1,0 +1,32 @@
+{
+  "id": 7,
+  "name": "Hanging Crates",
+  "critters": ["dash", "trio", "trio"],
+  "blocks": [
+    {"material": "metal", "x": 720, "y": 490, "w": 48, "h": 300, "angle": 0},
+    {"material": "metal", "x": 1120, "y": 490, "w": 48, "h": 300, "angle": 0},
+    {"material": "metal", "x": 920, "y": 328, "w": 450, "h": 24, "angle": 0},
+    {"material": "wood", "x": 810, "y": 470, "w": 100, "h": 16, "angle": 0},
+    {"material": "wood", "x": 1030, "y": 510, "w": 100, "h": 16, "angle": 0},
+    {"material": "wood", "x": 920, "y": 430, "w": 50, "h": 50, "angle": 0},
+    {"material": "wood", "x": 555, "y": 610, "w": 20, "h": 60, "angle": 0},
+    {"material": "wood", "x": 625, "y": 610, "w": 20, "h": 60, "angle": 0},
+    {"material": "wood", "x": 590, "y": 570, "w": 110, "h": 20, "angle": 0},
+    {"material": "wood", "x": 1185, "y": 580, "w": 20, "h": 120, "angle": 0},
+    {"material": "wood", "x": 1245, "y": 580, "w": 20, "h": 120, "angle": 0},
+    {"material": "wood", "x": 1215, "y": 510, "w": 90, "h": 20, "angle": 0}
+  ],
+  "clunkers": [
+    {"type": "normal", "x": 810, "y": 442, "radius": 20},
+    {"type": "normal", "x": 1030, "y": 482, "radius": 20},
+    {"type": "normal", "x": 590, "y": 540, "radius": 20},
+    {"type": "normal", "x": 1215, "y": 480, "radius": 20}
+  ],
+  "joints": [
+    {"type": "rope", "a": 2, "b": 3, "anchor_a": [-152, 12], "anchor_b": [-42, -8]},
+    {"type": "rope", "a": 2, "b": 3, "anchor_a": [-68, 12], "anchor_b": [42, -8]},
+    {"type": "rope", "a": 2, "b": 4, "anchor_a": [68, 12], "anchor_b": [-42, -8]},
+    {"type": "rope", "a": 2, "b": 4, "anchor_a": [152, 12], "anchor_b": [42, -8]},
+    {"type": "rope", "a": 2, "b": 5, "anchor_a": [0, 12], "anchor_b": [0, -25]}
+  ]
+}

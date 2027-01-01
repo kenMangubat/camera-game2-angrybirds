@@ -4,7 +4,7 @@ This is the design for the first version. Details may change as the game is buil
 
 ## What the game is about
 
-The Clunkers, a gang of junk-hoarding pigs, have built towers out of stolen scrap. You command a team of five birds. Fling them from a slingshot, bring the towers down and knock out every Clunker.
+The Clunkers, a gang of junk-hoarding green pigs, have built towers out of stolen scrap. Fling birds from a slingshot, bring the towers down and knock out every Clunker.
 
 ## Goal
 
@@ -32,13 +32,15 @@ If the camera loses your hand while you are pulling, the shot is cancelled and t
 
 ## Birds
 
-| Bird | Look | Ability |
-| --- | --- | --- |
-| Ember | Orange songbird with a blue scarf | None; a good all-rounder |
-| Dash | Slim teal hummingbird with a long beak | Bursts forward |
-| Trio | Three fluffy lilac chicks | Splits into three |
-| Boulder | Big, heavy grey owl | Drops straight down; heavy |
-| Nova | White cockatoo with a golden crest | Releases a shockwave |
+Every level uses the red, yellow and black birds from First Fling, in that order. The sequence repeats for longer queues. A bird's color shows its place in the queue. Its shot type determines what it can do.
+
+| Shot type | Ability |
+| --- | --- |
+| Ember | Standard shot |
+| Dash | Bursts forward |
+| Trio | Splits into three matching birds |
+| Boulder | Drops straight down |
+| Nova | Releases a shockwave |
 
 ## Blocks
 
@@ -61,7 +63,7 @@ If the camera loses your hand while you are pulling, the shot is cancelled and t
 | 7 | Hanging Crates | Crates hung by ropes from a frame | 2 Trio, 1 Dash |
 | 8 | Scrap Bridge | A long bridge on thin supports | 1 Boulder, 2 Dash |
 | 9 | The Vault | A metal shell around a glass core | 1 Nova, 2 Boulder |
-| 10 | Clunker HQ | A three-part fortress with the boss boar | One of each |
+| 10 | Clunker HQ | A three-part fortress with the boss pig | One of each |
 
 ## Final app
 

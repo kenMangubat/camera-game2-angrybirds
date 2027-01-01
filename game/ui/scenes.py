@@ -1,4 +1,4 @@
-"""Playable view for the tower, practice hut and ability yard."""
+"""Playable view shared by all campaign and practice levels."""
 
 from dataclasses import replace
 from math import pi
@@ -7,12 +7,11 @@ import pygame as pg
 
 from game import settings
 from game.entities.blocks import Block, Glass, Metal
-from game.entities.clunkers import Boss
 from game.entities.slingshot import Phase
 from game.levels.loader import TOWER, load_level, next_level
 from game.levels.progress import Progress
 from game.levels.session import Result, Session
-from game.ui import assets, cast
+from game.ui import assets
 from game.ui.hud import HUD, MINT, WHITE, Status, _center, _text
 from game.vision.pointer import PointerState
 
@@ -26,7 +25,7 @@ class PlayScene:
         self.hud = HUD()
         self.retry = self.hud.retry
         atlas = assets.characters()
-        self.birds = [assets.fit(sprite, width) for sprite, width in zip(atlas[:3], (44, 46, 39))]
+        self.bird_art = atlas[:3]
         self.pigs = atlas[3:]
         self.open(level_path)
 
@@ -40,14 +39,16 @@ class PlayScene:
         for block in self.level.blocks:
             for damaged in (False, True):
                 self.sprites[block, damaged] = assets.beam(block, damaged)
-        self.flock = None
-        if self.level.cast == "flock":
-            self.flock = {c.name: cast.bird(c.name, c.radius) for c in self.level.critters}
-            self.flock["spark"] = cast.bird("spark", settings.TRIO_RADIUS)
+        # Keep level one's red, yellow, black order independent of shot abilities.
+        # Scale the body and its anchor together for different collision radii.
+        self.birds = []
+        for i, critter in enumerate(self.level.critters):
+            index = i % len(self.bird_art)
+            width, ox, oy = ((44, -3, -3), (46, -2, -2), (39, 0, -5))[index]
+            scale = critter.radius / settings.EMBER_RADIUS
+            sprite = assets.fit(self.bird_art[index], round(width * scale))
+            self.birds.append((sprite, round(ox * scale), round(oy * scale)))
         for i, pig in enumerate(self.level.clunkers):
-            if self.flock:
-                self.sprites[pig, False] = cast.hog(pig.radius, isinstance(pig, Boss))
-                continue
             size = round(pig.radius*2)
             self.sprites[pig, False] = pg.transform.smoothscale(
                 self.pigs[i % len(self.pigs)], (size, size)
@@ -145,18 +146,20 @@ class PlayScene:
             self._record()
 
     def _bird(self, screen, index, point):
-        if self.flock:
-            name = self.level.critters[index].name
-            if name == "trio" and len(self.session.world.flyers) > 1 and index == self.active_bird:
-                name = "spark"
-            sprite = self.flock[name]
-            screen.blit(sprite, sprite.get_rect(center=(round(point[0]), round(point[1]))))
-            return
-        bird = self.birds[index % len(self.birds)]
+        bird, ox, oy = self.birds[index]
         # Anchor the body, leaving the crest and tail free of the collider.
         x, y = point
-        ox, oy = ((-3, -3), (-2, -2), (0, -5))[index % len(self.birds)]
         screen.blit(bird, bird.get_rect(center=(round(x+ox), round(y+oy))))
+
+    def _reserves(self, screen, start):
+        """Fit up to four reserves beside the sling, including large Boulders."""
+        waiting = self.birds[start:]
+        queue_right = max(settings.SLING_ORIGIN[0]-34, sum(bird.get_width()+2 for bird, _, _ in waiting))
+        for index, (bird, _, oy) in enumerate(waiting, start):
+            y = settings.GROUND_Y - self.level.critters[index].radius + oy
+            rect = bird.get_rect(right=queue_right, centery=y)
+            screen.blit(bird, rect)
+            queue_right = rect.left - 2
 
     def _sling(self, scenery, screen):
         sling = self.session.sling
@@ -166,10 +169,7 @@ class PlayScene:
             Phase.IDLE, Phase.HOVERING, Phase.PULLING
         )
         first = len(self.level.critters) - len(self.session.critters)
-        for i in range(len(self.session.critters) - int(loaded)):
-            index = first + int(loaded) + i
-            radius = self.level.critters[index].radius
-            self._bird(screen, index, (x-55-i*47, settings.GROUND_Y-radius))
+        self._reserves(screen, first + int(loaded))
 
         scenery.blit(self.fork, assets.hd((x-40, y-24)))
         if not loaded:
@@ -198,6 +198,10 @@ class PlayScene:
         world = self.session.world
         for point in self.trail:
             pg.draw.circle(scenery, "white", assets.hd(point), 3)
+        for kind, start, end in world.links():
+            if kind == "rope":
+                pg.draw.line(scenery, "#3b2413", assets.hd(start), assets.hd(end), 9)
+                pg.draw.line(scenery, "#d9b27a", assets.hd(start), assets.hd(end), 4)
         for item, pos, angle, health in world.poses():
             damaged = isinstance(item, Block) and health < item.health
             sprite = self.sprites[item, damaged]
@@ -207,6 +211,10 @@ class PlayScene:
                 scenery.blit(sprite, sprite.get_rect(center=assets.hd(pos)))
             else:
                 screen.blit(sprite, sprite.get_rect(center=pos))
+        for kind, start, _ in world.links():
+            if kind == "pivot":
+                pg.draw.circle(scenery, "#26323d", assets.hd(start), 13)
+                pg.draw.circle(scenery, assets.GOLD, assets.hd(start), 8)
         self._sling(scenery, screen)
         for position in world.flyer_positions:
             self._bird(screen, self.active_bird, position)

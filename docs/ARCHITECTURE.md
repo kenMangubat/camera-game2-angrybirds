@@ -2,13 +2,13 @@
 
 This is the technical guide for any developer or AI assistant working on the game. Read it before writing code. [INSTRUCTIONS.md](INSTRUCTIONS.md) defines what the game does; this file defines how it is built and where each file goes.
 
-**Current state** — Milestone 5 is complete. The game opens on the main menu with webcam input. Level select offers First Fling as level 1, shows levels 2 to 10 as coming soon, and lists Meadow Tower and Ability Yard as practice. Ability Yard has all five critters, every block material and the boss. The webcam is the only input; there is no mouse mode. Use `--check` for the package check. Files marked *planned* below have not been written.
+**Current state** — Milestone 6 is complete. The game opens on the main menu with webcam input. Level select offers ten campaign levels, each unlocked by winning the one before, and lists Meadow Tower and Ability Yard as practice. Ability Yard has all five critters, every block material and the boss. The webcam is the only input; there is no mouse mode. Use `--check` for the package check. Files marked *planned* below have not been written.
 
 ## 1. Rules
 
 1. `main.py` is the only file allowed in the project root. Put everything else in a folder from section 3.
 2. Keep `main.py` thin: parse arguments, check packages, call `game.app.run()`.
-3. Keep the release game original. The prototype's meadow theme and tower adapt screenshots supplied for this UI change. Keep these separate from the original campaign and review the artwork before distribution.
+3. The menu, campaign and practice levels share the same bird and pig artwork adapted from the supplied screenshots. Review the artwork before distribution.
 4. Only `game/vision/` may import `cv2` or `mediapipe`. Only `game/physics/` may import `pymunk`.
 5. Gameplay code never reads the camera directly. It reads `PointerState` (section 5).
 6. Put tunable numbers in `game/settings.py`, and level layouts in JSON.
@@ -17,6 +17,7 @@ This is the technical guide for any developer or AI assistant working on the gam
 9. The game will be released as a Windows `.exe` and must play the same on other computers. Follow section 13 in every milestone, not only at the end.
 10. Never delete, clear or overwrite anything in `D:\App` except `D:\App\Fingerfling`. Other apps are stored there.
 11. **Do not change the bird and pig designs unless the programmer explicitly asks.** This covers `assets/images/characters.png` and how the characters are drawn in the game. Do not edit, redraw, recolour, replace, add or remove any of them, even as part of another task or to satisfy another rule here. If a task seems to need it, ask first.
+12. **Strictly do not change any UI design or visual artwork unless the programmer explicitly asks.** This covers everything visible in the game: the birds and pigs (`assets/images/characters.png`, `game/ui/cast.py`), the hut and level structures, all blocks and surfaces (wood, stone, ice, glass, metal, caps), the slingshot, the main menu poster (`game/ui/poster.py`), the meadow scenery (`game/ui/assets.py`), the HUD, buttons, panels, fonts, colors, and layouts (`game/ui/hud.py`, `game/ui/menus.py`, `game/ui/scenes.py`). Do not edit, redraw, recolour, restyle, reposition, or replace any visual element—even as part of another task, Milestone 7, or to satisfy another rule in this file (including Rule 3). If a task seems to require any visual change, stop and ask first.
 
 ## 2. Technology
 
@@ -64,18 +65,18 @@ game/
     loader.py                Reads and validates the playable layouts
     session.py               One attempt, critter queue, score, stars, win and loss
     progress.py              Best stars and scores, unlocking and save.json
-    data/level_01.json       First Fling
+    data/level_01.json ...   Ten campaign levels, level_01 to level_10
     data/tower.json          Meadow Tower prototype layout
     data/ability_yard.json   Practice level for abilities and materials
   ui/
     flow.py                  Moves between menu, help, level select and play
     menus.py                 Main menu, how to play and level select
-    poster.py                Original main menu artwork, drawn in code
+    poster.py                Main menu artwork with the six classic sprites
     scenes.py                Play view, sprites, trajectory and score pop-ups
     hud.py                   Controls, counters, pause and results, shared button art
     widgets.py               Buttons pressed by holding the pointer
     assets.py                Temporary scenery, sprites and font loading
-    cast.py                  Original Fingerfling birds and pigs, drawn in code
+    cast.py                  Unused alternative artwork, kept for reference only
 assets/
   images/  sounds/  fonts/   Original or properly licensed files only
   images/characters.png      Prototype sprite sheet adapted from supplied screenshots
@@ -133,7 +134,7 @@ class PointerState:
 
 Hold the pointer over the loaded bird to grab it, pull down and left, then curl the index finger to launch. The dotted path uses the same aim correction as the launch and stops at the first predicted contact. The pull is capped above the ground so Ember starts clear of the terrain.
 
-The meadow theme renders Ember with three bird sprites and normal Clunkers with three pig sprites. The optional block field `finish` selects wood, stone, ice or a triangular cap. Caps have triangular colliders. All these pieces use wood density, friction and health.
+The meadow theme uses the shared character sheet. The optional block field `finish` selects wood, stone, ice or a triangular cap. Caps have triangular colliders. All these pieces use wood density, friction and health.
 
 ## 6. Hand tracking
 
@@ -282,9 +283,11 @@ Positions are object centres, in game coordinates. Angles are in degrees.
 }
 ```
 
-A block's `material` is `wood`, `glass` or `metal`. A Clunker's `type` is `normal` or `boss`. The optional `cast` chooses the character art. `classic`, the default, uses `characters.png` and allows only `ember`. `flock` uses the original Fingerfling birds and pigs in `game/ui/cast.py`. Use `flock` for every new level. Launchers are always birds and targets are always pigs; do not replace them with other kinds of character.
+A block's `material` is `wood`, `glass` or `metal`. A Clunker's `type` is `normal` or `boss`.
 
-`joints` is for levels 4 and 7. Each entry has `type` (`"pivot"` or `"rope"`), `a` and `b` (a block index, or `null` for the fixed world), and an `anchor_a` and `anchor_b` measured from each block's centre, or in world coordinates for `null`.
+Every level uses the same `assets/images/characters.png` as First Fling. Level files specify the shot abilities and target properties. They cannot select different artwork. Birds cycle through red, yellow and black in shot order. Each bird keeps its sprite in the queue, on the sling, in flight and after a split. Pigs cycle through the plain, helmet and aviator green pigs in level order. Scale each sprite to the corresponding collision radius. Keep this rule for new levels.
+
+`joints` is used by levels 4 and 7. Joints hold blocks together until one of their blocks breaks. Pivots turn freely; ropes can go slack but never stretch. `others/tests/test_campaign.py` checks that every level stands and replays a winning set of shots. After changing a layout, a bird or a physics setting, update those shots if they no longer win. Each entry has `type` (`"pivot"` or `"rope"`), `a` and `b` (a block index, or `null` for the fixed world), and an `anchor_a` and `anchor_b` measured from each block's centre, or in world coordinates for `null`.
 
 The loader rejects unknown materials, critters and joint types, and names the file and field in the error. Every level must stay standing for five seconds untouched, and be winnable with the critters provided.
 
@@ -304,6 +307,8 @@ The session records the win immediately and runs one more simulated second to sh
 `Game` in `flow.py` owns the scenes. After every change of scene it calls `wait_for_exit()`, so a resting finger cannot press a button that appears under it. Adding `level_02.json` and later files is enough to make them appear in level select and behind the Next level button.
 
 Scenes change in this order: Menu -> Level select -> Play -> Result -> Play or Level select.
+
+The main menu composes its poster and flying birds from the full-size cells of the same character sheet.
 
 ## 11. Build order
 

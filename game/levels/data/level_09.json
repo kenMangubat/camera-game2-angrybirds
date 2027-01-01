@@ -1,0 +1,23 @@
+{
+  "id": 9,
+  "name": "The Vault",
+  "critters": ["boulder", "boulder", "nova"],
+  "blocks": [
+    {"material": "metal", "x": 830, "y": 560, "w": 28, "h": 160, "angle": 0},
+    {"material": "metal", "x": 1090, "y": 560, "w": 28, "h": 160, "angle": 0},
+    {"material": "metal", "x": 960, "y": 466, "w": 310, "h": 28, "angle": 0},
+    {"material": "glass", "x": 905, "y": 600, "w": 14, "h": 80, "angle": 0},
+    {"material": "glass", "x": 1015, "y": 600, "w": 14, "h": 80, "angle": 0},
+    {"material": "glass", "x": 960, "y": 553, "w": 140, "h": 14, "angle": 0},
+    {"material": "wood", "x": 1165, "y": 595, "w": 20, "h": 90, "angle": 0},
+    {"material": "wood", "x": 1235, "y": 595, "w": 20, "h": 90, "angle": 0},
+    {"material": "wood", "x": 1200, "y": 540, "w": 110, "h": 20, "angle": 0}
+  ],
+  "clunkers": [
+    {"type": "boss", "x": 960, "y": 610, "radius": 30},
+    {"type": "normal", "x": 960, "y": 526, "radius": 20},
+    {"type": "normal", "x": 960, "y": 432, "radius": 20},
+    {"type": "normal", "x": 1200, "y": 510, "radius": 20}
+  ],
+  "joints": []
+}
