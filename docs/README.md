@@ -2,7 +2,7 @@
 
 A slingshot physics game you play with your index finger and a webcam. Pull back a comet critter, let it fly, and knock the grumpy scrap robots out of their towers. No mouse needed.
 
-> **Status:** early setup. The project structure and game design are in place; the game is not playable yet.
+> **Milestone 1** — The mouse pointer demo is ready. Hand tracking and playable levels are planned.
 
 ## Planned features
 
@@ -17,16 +17,18 @@ Contributing, or using an AI assistant? Start with the [architecture guide](ARCH
 
 ## Setup
 
-You need Python 3.12 and a webcam. From the project folder, on Windows:
+The demo needs Python 3.12 and Pygame. Run these commands from the project folder on Windows.
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\activate
-python -m pip install -r others/requirements.txt
-python main.py
+python -m pip install pygame==2.6.1
+python main.py --mouse
 ```
 
-For now, `main.py` checks that the required packages are installed.
+Move the mouse to steer the teal dot. Hold the left button to simulate curling your finger. The dot turns orange until you release it. Press Esc or close the window to quit.
+
+To install all planned dependencies, run `python -m pip install -r others/requirements.txt`. Running `python main.py` without arguments checks the full installation.
 
 If you plan to commit changes, run this once after cloning so Git uses the ignore file in `others/`:
 

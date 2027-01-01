@@ -2,7 +2,7 @@
 
 This is the technical guide for any developer or AI assistant working on the game. Read it before writing code. [INSTRUCTIONS.md](INSTRUCTIONS.md) defines what the game does; this file defines how it is built and where each file goes.
 
-**Current state:** only the folders, docs and a setup check in `main.py` exist. Files marked *planned* below have not been written.
+**Current state** — Milestone 1 is complete. `python main.py --mouse` runs the pointer demo with Pygame alone. Running without arguments still checks all four packages. Files marked *planned* below have not been written.
 
 ## 1. Rules
 
@@ -39,15 +39,15 @@ Do not install `opencv-python` as well; it conflicts with the contrib build that
 ## 3. Where files go
 
 ```text
-main.py                      Entry point (exists; connect to game.app in milestone 1)
+main.py                      Entry point, arguments and package checks
 game/
-  app.py                     planned  Window, main loop, scene switching
-  settings.py                planned  All tunable constants
+  app.py                     Window, main loop and pointer drawing
+  settings.py                All tunable constants
   vision/
-    pointer.py               planned  PointerState and the PointerSource interface
+    pointer.py               PointerState and the PointerSource interface
     hand_tracker.py          planned  Webcam thread and HandLandmarker
     gestures.py              planned  Landmarks to PointerState: smoothing, curl
-    mouse_pointer.py         planned  Mouse version, for development
+    mouse_pointer.py         Mouse version, for development
   physics/
     world.py                 planned  Pymunk space, fixed steps, body creation
     damage.py                planned  Impact to damage; removal queue
@@ -71,7 +71,7 @@ assets/
 docs/                        README, INSTRUCTIONS, ARCHITECTURE
 others/
   requirements.txt  .gitignore
-  tests/test_*.py            planned  Automated tests
+  tests/test_*.py            Automated tests
   save.json                  planned  Player progress; add to .gitignore
 ```
 

@@ -1,0 +1,10 @@
+"""Window and pointer settings for Fingerfling."""
+
+WINDOW_SIZE = (1280, 720)
+FPS = 60
+BACKGROUND_COLOR = (17, 24, 44)
+POINTER_COLOR = (90, 237, 220)
+CURLED_COLOR = (255, 176, 72)
+POINTER_RADIUS = 8
+RING_RADIUS = 15
+RING_WIDTH = 2
