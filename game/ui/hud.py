@@ -1,105 +1,221 @@
-"""The gameplay and window controls, live score and pause/result overlays."""
+"""Full HD controls and results. Hit testing stays in the 720p game world."""
 
+from functools import lru_cache
 from math import pi
+from textwrap import wrap
 
 import pygame as pg
 
 from game import settings
 from game.ui import assets
+from game.ui.assets import hd
 from game.vision.pointer import PointerState
 
+INK = "#102039"
+PANEL = "#192e4a"
+RIM = "#426183"
+GOLD = "#ffcd44"
+MINT = "#68f1d3"
+WHITE = "#f8fcff"
 
-def _button(icon):
+
+def _center(screen, image, point):
+    screen.blit(image, image.get_rect(center=point))
+
+
+@lru_cache(maxsize=64)
+def _text(message, size, color=WHITE, *, detail=False):
+    font = assets.font(size) if detail else pg.font.Font(settings.DISPLAY_FONT_PATH, size)
+    image = font.render(message, True, color)
+    return image.subsurface(image.get_bounding_rect())
+
+
+def _box(size, radius, fill, edge, shadow):
+    """Build a smooth raised face with a narrow top highlight."""
+    w, h = size
+    face = pg.Surface((2*w, 2*h+14), pg.SRCALPHA)
+    rect = pg.Rect(0, 0, 2*w, 2*h)
+    pg.draw.rect(face, shadow, rect.move(0, 12), border_radius=radius*2)
+    pg.draw.rect(face, edge, rect, border_radius=radius*2)
+    pg.draw.rect(face, fill, rect.inflate(-8, -8).move(0, 2), border_radius=radius*2-4)
+    return pg.transform.smoothscale(face, (w, h+7))
+
+
+def _star(canvas, center, radius, color):
+    points = [pg.Vector2(center) + pg.Vector2(0, -radius*(.52 if i%2 else 1)).rotate(i*36)
+              for i in range(10)]
+    pg.draw.polygon(canvas, color, points)
+
+
+@lru_cache(maxsize=16)
+def _icon(name, size, color):
     canvas = pg.Surface((200, 200), pg.SRCALPHA)
-    for color, y, radius in [((24, 61, 72, 65), 108, 90), ("#b89c35", 99, 89),
-                              ("#fffbdb", 97, 88), ("#eea208", 97, 80),
-                              ("#ffbf05", 100, 77)]:
-        pg.draw.circle(canvas, color, (100, y), radius)
-    pg.draw.ellipse(canvas, "#ffed82", (31, 28, 138, 84))
-    pg.draw.ellipse(canvas, "#fffac4", (54, 34, 48, 11))
-    brown = "#a55409"
-    if icon == "pause":
-        for x in (54, 106):
-            pg.draw.rect(canvas, brown, (x, 55, 42, 93), border_radius=17)
-            pg.draw.rect(canvas, "white", (x+4, 60, 33, 78), border_radius=15)
-    elif icon == "minimize":
-        pg.draw.rect(canvas, brown, (47, 105, 106, 38), border_radius=17)
-        pg.draw.rect(canvas, "white", (52, 110, 96, 25), border_radius=12)
-    elif icon == "resume":
-        pg.draw.polygon(canvas, brown, [(68, 45), (68, 157), (155, 101)])
-        pg.draw.polygon(canvas, "white", [(74, 56), (74, 142), (144, 100)])
+    if name == "pause":
+        for x in (43, 115):
+            pg.draw.rect(canvas, color, (x, 29, 42, 142), border_radius=14)
+    elif name == "resume":
+        pg.draw.polygon(canvas, color, [(54, 18), (54, 182), (180, 100)])
+    elif name == "minimize":
+        pg.draw.rect(canvas, color, (27, 86, 146, 28), border_radius=14)
+    elif name in ("eye", "off"):
+        points = [(x, 100 + sign*round(62*(1-((x-100)/96)**2)))
+                  for sign in (1, -1) for x in range(4, 197, 2)]
+        pg.draw.polygon(canvas, color, points[:97] + points[97:][::-1])
+        pg.draw.circle(canvas, INK, (100, 100), 42)
+        pg.draw.circle(canvas, color, (100, 100), 22)
+        if name == "off":
+            for width, fill in ((42, INK), (20, "#ff8a7c")):
+                pg.draw.line(canvas, fill, (27, 27), (173, 173), width)
+    elif name == "retry":
+        pg.draw.arc(canvas, color, (24, 24, 152, 152), -pi*.78, pi*.8, 25)
+        pg.draw.polygon(canvas, color, [(6, 13), (11, 92), (89, 80)])
+    elif name == "levels":
+        pg.draw.polygon(canvas, color, [(4, 58), (100, 13), (196, 58), (100, 105)])
+        for y in (93, 132):
+            pg.draw.lines(canvas, color, False, [(13, y), (100, y+42), (187, y)], 19)
+    elif name == "star":
+        _star(canvas, (100, 108), 100, "#e18a1e")
+        _star(canvas, (100, 98), 98, color)
+        pg.draw.polygon(canvas, "#fff4a1", [(100, 6), (100, 96), (71, 58)])
+    return pg.transform.smoothscale(canvas, (size, size))
+
+
+@lru_cache(maxsize=12)
+def _control(icon, hovered):
+    active = icon in ("pause", "resume")
+    face = pg.Surface((216, 216), pg.SRCALPHA)
+    pg.draw.circle(face, (5, 14, 32, 150), (108, 114), 99)
+    pg.draw.circle(face, MINT if hovered else INK, (108, 106), 99)
+    pg.draw.circle(face, "#ed961e" if active else RIM, (108, 106), 91)
+    pg.draw.circle(face, "#fff3a3" if active else "#6283a2", (108, 100), 88)
+    pg.draw.circle(face, GOLD if active else PANEL, (108, 103), 85)
+    face = pg.transform.smoothscale(face, (108, 108))
+    _center(face, _icon(icon, 54, INK if active else WHITE), (54, 52))
+    return face
+
+
+@lru_cache(maxsize=3)
+def _medal(state):
+    canvas = pg.Surface((400, 400), pg.SRCALPHA)
+    for radius, color in [(194, INK), (182, "#eb8e21"), (172, "#ffef9d"), (158, GOLD)]:
+        pg.draw.circle(canvas, color, (200, 200), radius)
+    if state == "lost":
+        for radius, color in [(125, "#ad382e"), (115, "#ff684c"), (87, WHITE),
+                              (60, "#ff684c"), (32, WHITE)]:
+            pg.draw.circle(canvas, color, (195, 209), radius)
+        pg.draw.line(canvas, INK, (194, 211), (310, 95), 21)
+        pg.draw.polygon(canvas, "#197d87", [(260, 145), (263, 84), (323, 24),
+                                            (323, 81), (378, 81), (316, 143)])
+        pg.draw.polygon(canvas, MINT, [(260, 145), (263, 84), (323, 24), (323, 81)])
+    elif state == "won":
+        pg.draw.polygon(canvas, INK, [(78, 135), (145, 176), (200, 93), (255, 176),
+                                      (322, 135), (293, 251), (107, 251)])
+        pg.draw.rect(canvas, INK, (109, 265, 182, 24), border_radius=12)
+        _star(canvas, (200, 197), 43, GOLD)
     else:
-        pg.draw.ellipse(canvas, brown, (48, 63, 110, 85))
-        pg.draw.ellipse(canvas, "white", (56, 71, 94, 65))
-        pg.draw.circle(canvas, brown, (112, 94), 21)
-        pg.draw.polygon(canvas, "#ffde50", [(44, 49), (155, 49), (155, 99), (44, 60)])
-        pg.draw.line(canvas, brown, (39, 58), (163, 105), 20)
-        if icon == "off":
-            pg.draw.line(canvas, "#af3217", (46, 150), (152, 46), 13)
-    return pg.transform.smoothscale(canvas, (100, 100))
+        _center(canvas, _icon("pause", 180, INK), (200, 200))
+    return pg.transform.smoothscale(canvas, (180, 180))
 
 
-def _title(text, size, cartoon=False):
-    """Paint white letters with a continuous dark contour at twice resolution."""
-    font = assets.font(size*2)
-    width = font.size(text)[0]
-    canvas = pg.Surface((width+size, size*4), pg.SRCALPHA)
-    edge = max(3, round(size*.12))
-    x = edge
-    glyphs = []
-    for i, letter in enumerate(text if cartoon else [text]):
-        glyph = font.render(letter, True, "white")
-        if cartoon:
-            big = i == 0 or letter.isdigit()
-            glyph = pg.transform.smoothscale(
-                glyph, (round(glyph.get_width()*.76), int(size*(3.2 if big else 2.52)))
-            )
-            glyph = pg.transform.rotate(glyph, (-4, 3, -2, 1)[i % 4])
-        ink = glyph.subsurface(glyph.get_bounding_rect())
-        pos = ink.get_rect(bottomleft=(x, size*3))
-        glyphs.append((ink, pos))
-        x += pos.width + edge
-    for ink, pos in glyphs:
-        shadow = ink.copy()
-        shadow.fill("#160f0c", special_flags=pg.BLEND_RGB_MULT)
-        for angle in range(0, 360, 30):
-            offset = pg.Vector2(edge, 0).rotate(angle)
-            canvas.blit(shadow, pos.move(round(offset.x), round(offset.y)))
-    for ink, pos in glyphs:
-        canvas.blit(ink, pos)
-    content = canvas.subsurface(canvas.get_bounding_rect())
-    return pg.transform.smoothscale(content, (content.get_width()//2, content.get_height()//2))
+@lru_cache(maxsize=16)
+def _score(value):
+    number = _text(f"{value:,}", 46)
+    label = _text("SCORE", 24, GOLD)
+    width = 84 + label.get_width() + 16 + number.get_width() + 30
+    box = _box((width, 84), 42, INK, RIM, "#0a1729")
+    _center(box, _icon("star", 50, GOLD), (44, 43))
+    box.blit(label, label.get_rect(midleft=(84, 44)))
+    box.blit(number, number.get_rect(midright=(width-30, 43)))
+    return box
+
+
+@lru_cache(maxsize=8)
+def _action(label, primary, hovered):
+    face = _box(hd(settings.RETRY_RECT[2:]), 31,
+                ("#ffe37a" if hovered else GOLD) if primary else ("#386087" if hovered else "#294766"),
+                "#fff3aa" if primary else (MINT if hovered else "#507298"),
+                "#d8861e" if primary else "#0c1b33")
+    ink = INK if primary else WHITE
+    icon = _icon("retry" if primary else "levels", 42, ink)
+    title = _text(label, 42 if primary else 36, ink)
+    x = (face.get_width()-title.get_width()-58)//2
+    face.blit(icon, (x, 27))
+    face.blit(title, title.get_rect(midleft=(x+58, 48)))
+    return face
+
+
+@lru_cache(maxsize=3)
+def _panel(state):
+    panel = _box((648, 606), 56, PANEL, RIM, "#0a172c")
+    title = {"paused": "Paused", "won": "Level cleared!", "lost": "Out of birds!"}[state]
+    _center(panel, _text(title, 80), (324, 145))
+    for x in (62, 510):
+        pg.draw.rect(panel, RIM, (x, 236, 76, 3), border_radius=1)
+    for x, y, size in ((135, 65, 14), (195, 35, 24), (453, 35, 24), (513, 65, 14)):
+        pg.draw.polygon(panel, GOLD if size == 24 else MINT,
+                        [(x, y-size//2), (x+size//3, y), (x, y+size//2), (x-size//3, y)])
+    return panel
+
+
+def camera_notice(status, visible, modal=False):
+    if status.error:
+        message = status.error
+    elif status.size is None:
+        message = "Starting hand tracking…" if status.index is None else f"Opening camera {status.index}…"
+    elif not visible:
+        message = "Show your hand to the camera"
+    else:
+        return None
+
+    keys = [("B", "Background"), ("C", "Change camera")] if status.can_switch else [("Esc", "Quit")]
+    rows = [part for line in message.splitlines() for part in wrap(line, 54)]
+    if modal and len(rows) > 2:
+        rows = [rows[0], "See game.log for details."]
+    lines = [_text(line, 22, detail=True) if status.error else _text(line, 34) for line in rows]
+    hints = [(_text(key, 20, INK, detail=True), _text(label, 20, "#d5e6fb", detail=True))
+             for key, label in keys]
+    badges = [max(32, key.get_width()+14) for key, _ in hints]
+    total = sum(badge+label.get_width()+36 for badge, (_, label) in zip(badges, hints))-26
+    w = max(total, *(line.get_width() for line in lines))+68
+    h = 80 + 36*len(lines)
+    box = _box((w, h), 30, INK, RIM, "#0a1729")
+    for i, line in enumerate(lines):
+        _center(box, line, (w//2, 36+i*36))
+    x = (w-total)//2
+    for badge, (key, label) in zip(badges, hints):
+        pg.draw.rect(box, MINT, (x, h-52, badge, 32), border_radius=8)
+        _center(box, key, (x+badge//2, h-36))
+        box.blit(label, label.get_rect(midleft=(x+badge+10, h-36)))
+        x += badge+label.get_width()+36
+    return box
 
 
 class HUD:
     def __init__(self):
-        self.buttons = {key: _button(key) for key in ("pause", "resume", "eye", "off", "minimize")}
-        self.score_label = _title("SCORE:", 32, True)
-        self.score = None
         self.guide = True
         self.paused = False
         self.retry = pg.Rect(settings.RETRY_RECT)
-        self.switch = self.retry.move(0, 84)
-        self.shade = pg.Surface(settings.WINDOW_SIZE, pg.SRCALPHA)
-        self.shade.fill((25, 39, 51, 136))
-        self.labels = {}
-        self.was_pressed = False
+        self.switch = self.retry.move(0, 80)
         self.hover = None
         self.started = 0
         self.used = False
         self.progress = 0
 
+    def _controls(self, finished):
+        if finished:
+            yield "minimize", "minimize", settings.PAUSE_CENTER
+        else:
+            yield "pause", "resume" if self.paused else "pause", settings.PAUSE_CENTER
+            yield "guide", "eye" if self.guide else "off", settings.GUIDE_CENTER
+            yield "minimize", "minimize", settings.MINIMIZE_CENTER
+
     def _hit(self, state, finished):
         point = pg.Vector2(state.x, state.y)
         if not state.visible:
             return None
-        if point.distance_to(settings.MINIMIZE_CENTER) <= settings.CONTROL_RADIUS:
-            return "minimize"
-        if not finished:
-            if point.distance_to(settings.PAUSE_CENTER) <= settings.CONTROL_RADIUS:
-                return "pause"
-            if point.distance_to(settings.GUIDE_CENTER) <= settings.CONTROL_RADIUS:
-                return "guide"
+        for key, _, center in self._controls(finished):
+            if point.distance_to(center) <= settings.CONTROL_RADIUS:
+                return key
         if self.paused or finished:
             if self.retry.collidepoint(point):
                 return "retry"
@@ -107,65 +223,49 @@ class HUD:
                 return "switch"
         return None
 
-    def read(self, state: PointerState, finished: bool, *, allow_click=True):
-        """Trigger once per hover or on the first frame of a click."""
+    def read(self, state: PointerState, finished: bool):
+        """Trigger once each time the pointer is held over a control."""
         hover = self._hit(state, finished)
-        clicked = allow_click and state.curled and not self.was_pressed
-        self.was_pressed = state.curled
         if self.hover != hover:
             self.hover = hover
             self.started = state.timestamp_ms
             self.progress = 0
             self.used = False
-        if hover is None or (self.used and not clicked):
+        if hover is None or self.used:
             return None
         self.progress = (state.timestamp_ms - self.started) / settings.RETRY_HOLD_MS
-        if clicked or self.progress >= 1:
+        if self.progress >= 1:
             self.used = True
             self.progress = 0
             return hover
         return None
 
-    def _text(self, screen, message, size, center):
-        key = (message, size)
-        if key not in self.labels:
-            self.labels[key] = _title(message, size)
-        label = self.labels[key]
-        screen.blit(label, label.get_rect(center=center))
-
     def draw(self, screen, score, finished, won, other_level):
-        if self.paused or finished:
-            screen.blit(self.shade, (0, 0))
-        controls = [("minimize", "minimize", settings.MINIMIZE_CENTER)]
-        if not finished:
-            controls += [
-                ("pause", "resume" if self.paused else "pause", settings.PAUSE_CENTER),
-                ("guide", "eye" if self.guide else "off", settings.GUIDE_CENTER),
-            ]
-        for key, icon, center in controls:
-            button = self.buttons[icon]
-            screen.blit(button, button.get_rect(center=center))
+        modal = self.paused or finished
+        screen.fill((3, 10, 29, 157) if modal else (0, 0, 0, 0))
+        for key, icon, center in self._controls(finished):
+            here = hd(center)
+            _center(screen, _control(icon, self.hover == key), here)
             if self.hover == key and self.progress:
-                bounds = pg.Rect(0, 0, 94, 94)
-                bounds.center = center
-                pg.draw.arc(screen, "white", bounds, pi/2, pi/2+2*pi*self.progress, 5)
-        if self.score != score:
-            self.score = score
-            self.number = _title(str(score), 32, True)
-        screen.blit(self.score_label, (1042, 16))
-        screen.blit(self.number, self.number.get_rect(topright=(1264, 16)))
-        if self.paused or finished:
-            title = "Paused" if self.paused else ("Level cleared!" if won else "Out of birds!")
-            self._text(screen, title, 54, (640, 291))
-            for key, rect, label in (
-                ("retry", self.retry, "Restart" if self.paused else "Play again"),
-                ("switch", self.switch, other_level),
-            ):
-                pg.draw.rect(screen, "#9f580e", rect.move(0, 4), border_radius=32)
-                pg.draw.rect(screen, assets.CREAM, rect, border_radius=32)
-                pg.draw.rect(screen, "#ffb305", rect.inflate(-8, -8), border_radius=28)
-                pg.draw.rect(screen, "#ffdc56", rect.inflate(-22, -36).move(0, -10), border_radius=14)
-                self._text(screen, label, 23, rect.center)
-                if self.hover == key and self.progress:
-                    pg.draw.rect(screen, "white", (rect.left, rect.bottom+7,
-                                                   rect.width*self.progress, 5), border_radius=2)
+                bounds = pg.Rect(0, 0, 112, 112)
+                bounds.center = here
+                pg.draw.arc(screen, MINT, bounds, pi/2, pi/2+2*pi*self.progress, 7)
+
+        points = _score(score)
+        if not modal:
+            screen.blit(points, points.get_rect(topright=(screen.get_width()-32, 34)))
+            return
+
+        state = "paused" if self.paused else ("won" if won else "lost")
+        screen.blit(_panel(state), (636, 246))
+        _center(screen, _medal(state), (960, 246))
+        _center(screen, points, (960, 482))
+        for key, rect, label in (
+            ("retry", self.retry, "Restart" if self.paused else "Play again"),
+            ("switch", self.switch, other_level),
+        ):
+            screen.blit(_action(label, key == "retry", self.hover == key), hd(rect.topleft))
+            if self.hover == key and self.progress:
+                x, y = hd(rect.bottomleft)
+                pg.draw.rect(screen, MINT, (x, y+12, round(hd(rect.size)[0]*self.progress), 7),
+                             border_radius=3)

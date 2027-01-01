@@ -31,7 +31,13 @@ def _detect(detector, frame, timestamp):
     import mediapipe as mp
 
     rgb = cv2.cvtColor(cv2.flip(frame, 1), cv2.COLOR_BGR2RGB)
-    image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+    # Keep the full preview, but use a smaller copy for normalized landmarks.
+    height, width = rgb.shape[:2]
+    sample = rgb
+    if width > settings.DETECTION_WIDTH:
+        size = (settings.DETECTION_WIDTH, round(height * settings.DETECTION_WIDTH / width))
+        sample = cv2.resize(rgb, size, interpolation=cv2.INTER_AREA)
+    image = mp.Image(image_format=mp.ImageFormat.SRGB, data=sample)
     result = detector.detect_for_video(image, timestamp)
     hand = result.hand_landmarks[0] if result.hand_landmarks else None
     return hand, rgb
@@ -46,11 +52,15 @@ class CameraFrame:
 
     @classmethod
     def from_detection(cls, rgb, hand, timestamp):
+        import cv2
+
         height, width = rgb.shape[:2]
         left, top, w, h = camera_crop(width, height)
-        pixels = rgb[top:top+h, left:left+w].tobytes()
+        # Resize once on the camera worker, outside the 60 Hz drawing loop.
+        crop = rgb[top:top+h, left:left+w]
+        pixels = cv2.resize(crop, settings.RENDER_SIZE, interpolation=cv2.INTER_LINEAR).tobytes()
         joints = tuple(project(point, width, height) for point in hand) if hand else ()
-        return cls(timestamp, (w, h), pixels, joints)
+        return cls(timestamp, settings.RENDER_SIZE, pixels, joints)
 
 
 def _frames(index, backend, interrupted):
@@ -61,9 +71,21 @@ def _frames(index, backend, interrupted):
     try:
         if not capture.open(index, backend):
             return
-        capture.set(cv2.CAP_PROP_FRAME_WIDTH, settings.CAMERA_SIZE[0])
-        capture.set(cv2.CAP_PROP_FRAME_HEIGHT, settings.CAMERA_SIZE[1])
-        capture.set(cv2.CAP_PROP_FPS, settings.CAMERA_FPS)
+        for width, height in settings.CAMERA_SIZES:
+            if interrupted.is_set():
+                return
+            try:
+                capture.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+                capture.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+                capture.set(cv2.CAP_PROP_FPS, settings.CAMERA_FPS)
+                ok, frame = capture.read()
+            except cv2.error:
+                continue
+            if ok and frame is not None and not interrupted.is_set():
+                yield frame
+                break
+        else:
+            return
         while not interrupted.is_set():
             ok, frame = capture.read()
             if not ok or frame is None or interrupted.is_set():

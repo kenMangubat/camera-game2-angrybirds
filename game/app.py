@@ -3,19 +3,22 @@
 import ctypes
 from contextlib import ExitStack
 from datetime import datetime
+from functools import lru_cache
 import os
 from pathlib import Path
 import sys
 import traceback
 
 import pygame
+from pygame._sdl2 import Renderer, Texture, Window
 
 from game import settings
 from game.ui import assets
+from game.ui.assets import hd
+from game.ui.hud import camera_notice
 from game.ui.scenes import PlayScene
-from game.vision.hand_tracker import CameraStatus, HandTracker
-from game.vision.mouse_pointer import MousePointer
-from game.vision.pointer import PointerSource, PointerState
+from game.vision.hand_tracker import HandTracker
+from game.vision.pointer import PointerState
 
 
 def _configure_windows() -> None:
@@ -52,15 +55,23 @@ def _report_error(error: Exception) -> None:
         print(f"Fingerfling: {error}", file=sys.stderr)
 
 
-def draw_pointer(screen: pygame.Surface, state: PointerState) -> None:
-    if not state.visible:
-        return
+@lru_cache(maxsize=2)
+def _pointer_icon(curled):
+    color = settings.CURLED_COLOR if curled else settings.POINTER_COLOR
+    dot, ring, stroke = hd((settings.POINTER_RADIUS, settings.RING_RADIUS, settings.RING_WIDTH))
+    size = 2 * (ring + 2)
+    icon = pygame.Surface((size*2, size*2), pygame.SRCALPHA)
+    center = (size, size)
+    pygame.draw.circle(icon, "#102039", center, size, 2*stroke+8)
+    pygame.draw.circle(icon, color, center, 2*dot)
+    pygame.draw.circle(icon, color, center, 2*ring, 2*stroke)
+    return pygame.transform.smoothscale(icon, (size, size))
 
-    center = (round(state.x), round(state.y))
-    color = settings.CURLED_COLOR if state.curled else settings.POINTER_COLOR
-    pygame.draw.circle(screen, "#443420", center, settings.RING_RADIUS+1, settings.RING_WIDTH+2)
-    pygame.draw.circle(screen, color, center, settings.POINTER_RADIUS)
-    pygame.draw.circle(screen, color, center, settings.RING_RADIUS, settings.RING_WIDTH)
+
+def draw_pointer(screen: pygame.Surface, state: PointerState) -> None:
+    if state.visible:
+        icon = _pointer_icon(state.curled)
+        screen.blit(icon, icon.get_rect(center=hd((state.x, state.y))))
 
 
 def _window_icon() -> pygame.Surface:
@@ -68,38 +79,37 @@ def _window_icon() -> pygame.Surface:
         return pygame.image.load(settings.ICON_PATH)
 
     # Use the pointer until the final artwork ships in milestone 7.
-    center = settings.RING_RADIUS + 1
-    icon = pygame.Surface((2 * center, 2 * center), pygame.SRCALPHA)
-    draw_pointer(icon, PointerState(center, center, True, False, 0))
-    return icon
+    return _pointer_icon(False)
 
 
-def _camera_notice(status: CameraStatus, visible: bool) -> pygame.Surface | None:
-    if status.error:
-        message = status.error
-    elif status.size is None:
-        message = "Starting hand tracking…" if status.index is None else f"Opening camera {status.index}…"
-    elif not visible:
-        message = "Show your hand to the camera"
-    else:
-        return None
-    lines = message.splitlines()
-    lines.append("B  Background     C  Change camera     M  Mouse mode" if status.can_switch else "M  Mouse mode")
-    face = assets.font(18)
-    labels = [face.render(line, True, "white") for line in lines]
-    box = pygame.Surface((max(label.get_width() for label in labels)+44, 26*len(lines)+20), pygame.SRCALPHA)
-    pygame.draw.rect(box, (17, 24, 44, 215), box.get_rect(), border_radius=16)
-    for i, label in enumerate(labels):
-        box.blit(label, label.get_rect(center=(box.get_width()//2, 23+i*26)))
-    if box.get_width() > settings.WINDOW_SIZE[0]:
-        return pygame.transform.smoothscale_by(box, settings.WINDOW_SIZE[0]/box.get_width())
-    return box
+class _Display:
+    """Present the world and HD interface together using Pygame's scaled renderer."""
+
+    def __init__(self, screen):
+        self.scenery = pygame.Surface(settings.RENDER_SIZE)
+        self.action = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
+        self.overlay = pygame.Surface(settings.RENDER_SIZE, pygame.SRCALPHA)
+        self.renderer = Renderer.from_window(Window.from_display_module())
+        self.layers = []
+        for surface in (self.scenery, self.action, self.overlay):
+            texture = Texture(self.renderer, surface.get_size(), streaming=True)
+            if surface.get_flags() & pygame.SRCALPHA:
+                texture.blend_mode = pygame.BLENDMODE_BLEND
+            self.layers.append((texture, surface))
+
+    def present(self):
+        # SDL maps each layer directly to the same letterboxed viewport.
+        self.renderer.clear()
+        for texture, surface in self.layers:
+            texture.update(surface)
+            texture.draw()
+        self.renderer.present()
 
 
-def _loop(screen: pygame.Surface, pointer: PointerSource, cleanup: ExitStack) -> None:
+def _loop(screen: pygame.Surface, tracker: HandTracker) -> None:
+    display = _Display(screen)
+    overlay = display.overlay
     scene = PlayScene()
-    tracker = pointer if isinstance(pointer, HandTracker) else None
-    scene.change_input(allow_click=tracker is None)
     notice = last_notice = last_status = None
     show_camera = True
     backdrop = last_frame_ms = None
@@ -121,26 +131,14 @@ def _loop(screen: pygame.Surface, pointer: PointerSource, cleanup: ExitStack) ->
                 pygame.display.iconify()
             if event.type == pygame.WINDOWMINIMIZED:
                 scene.pause()
-            if tracker and event.type == pygame.KEYDOWN:
+            if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_b:
                     show_camera = not show_camera
                 elif event.key == pygame.K_c:
-                    scene.change_input(allow_click=False)
+                    scene.change_input()
                     tracker.next_camera()
-                elif event.key == pygame.K_m:
-                    tracker.request_stop()
-                    tracker = None
-                    pointer = MousePointer()
-                    pointer.start()
-                    cleanup.callback(pointer.stop)
-                    scene.change_input(allow_click=True)
-                    _log("Switched to mouse mode")
 
-        if tracker:
-            state, status, frame = tracker.snapshot()
-        else:
-            state = pointer.read()
-            frame = None
+        state, status, frame = tracker.snapshot()
         if not show_camera or frame is None:
             backdrop = last_frame_ms = None
         elif frame.timestamp_ms != last_frame_ms:
@@ -148,18 +146,22 @@ def _loop(screen: pygame.Surface, pointer: PointerSource, cleanup: ExitStack) ->
             last_frame_ms = frame.timestamp_ms
 
         scene.update(state, clock.get_time() / 1000)
-        scene.draw(screen, backdrop)
-        if tracker:
-            if status != last_status:
-                _log(f"camera={status.index} size={status.size} {status.error}")
-                last_status = status
-            if (status, state.visible) != last_notice:
-                last_notice = status, state.visible
-                notice = _camera_notice(status, state.visible)
-            if notice:
-                screen.blit(notice, notice.get_rect(midtop=(settings.WINDOW_SIZE[0]//2, 108)))
-        draw_pointer(screen, state)
-        pygame.display.flip()
+        scene.draw(display.scenery, display.action, backdrop)
+        scene.draw_hud(overlay)
+        if status != last_status:
+            _log(f"camera={status.index} size={status.size} {status.error}")
+            last_status = status
+        modal = scene.hud.paused or scene.session.finished
+        if (status, state.visible, modal) != last_notice:
+            last_notice = status, state.visible, modal
+            notice = camera_notice(status, state.visible, modal)
+        if notice:
+            pos = notice.get_rect(centerx=overlay.get_width()//2, top=22)
+            if modal:
+                pos.bottom = overlay.get_height()-40
+            overlay.blit(notice, pos)
+        draw_pointer(overlay, state)
+        display.present()
         frame_ms = clock.tick(settings.FPS)
         if elapsed_ms < settings.FPS_SAMPLE_MS:
             elapsed_ms += frame_ms
@@ -168,27 +170,25 @@ def _loop(screen: pygame.Surface, pointer: PointerSource, cleanup: ExitStack) ->
                 _log(f"Startup average FPS: {frames * 1000 / elapsed_ms:.1f}")
 
 
-def run(pointer: PointerSource) -> int:
+def run(tracker: HandTracker) -> int:
     try:
         _configure_windows()
+        os.environ.setdefault("SDL_RENDER_SCALE_QUALITY", "linear")
         pygame.init()
         pygame.display.set_icon(_window_icon())
         pygame.display.set_caption("Fingerfling")
         screen = pygame.display.set_mode(
             settings.WINDOW_SIZE, pygame.SCALED | pygame.RESIZABLE | pygame.FULLSCREEN
         )
-        hand_mode = isinstance(pointer, HandTracker)
-        camera_info = "starting" if hand_mode else "off (mouse mode)"
         _log(
             f"Fingerfling {settings.APP_VERSION} | screens={pygame.display.get_desktop_sizes()} "
-            f"window={pygame.display.get_window_size()} camera={camera_info}"
+            f"window={pygame.display.get_window_size()} render={settings.RENDER_SIZE} camera=starting"
         )
         with ExitStack() as cleanup:
-            if hand_mode:
-                cleanup.callback(pygame.mouse.set_visible, pygame.mouse.set_visible(False))
-            pointer.start()
-            cleanup.callback(pointer.stop)
-            _loop(screen, pointer, cleanup)
+            cleanup.callback(pygame.mouse.set_visible, pygame.mouse.set_visible(False))
+            tracker.start()
+            cleanup.callback(tracker.stop)
+            _loop(screen, tracker)
     except Exception as error:
         _report_error(error)
         return 1

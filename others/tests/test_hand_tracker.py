@@ -82,6 +82,7 @@ class TrackerTests(unittest.TestCase):
 
     def test_mirror_and_rgb_conversion(self):
         api = MagicMock()
+        api.cvtColor.return_value.shape = (480, 640, 3)
         mp = MagicMock()
         detector = MagicMock()
         detector.detect_for_video.return_value.hand_landmarks = [["first"], ["second"]]
@@ -93,3 +94,29 @@ class TrackerTests(unittest.TestCase):
         api.cvtColor.assert_called_once_with(api.flip.return_value, api.COLOR_BGR2RGB)
         mp.Image.assert_called_once_with(image_format=mp.ImageFormat.SRGB, data=api.cvtColor.return_value)
         detector.detect_for_video.assert_called_once_with(mp.Image.return_value, 42)
+
+    def test_hd_preview_and_small_detector_input_share_the_same_view(self):
+        api, mp = MagicMock(), MagicMock()
+        rgb = api.cvtColor.return_value
+        rgb.shape = (1080, 1920, 3)
+        with patch.dict(sys.modules, cv2=api, mediapipe=mp):
+            _, preview = tracker._detect(MagicMock(), "frame", 42)
+        self.assertIs(preview, rgb)
+        api.resize.assert_called_once_with(rgb, (640, 360), interpolation=api.INTER_AREA)
+        mp.Image.assert_called_once_with(image_format=mp.ImageFormat.SRGB, data=api.resize.return_value)
+        with patch.dict(sys.modules, cv2=api):
+            frame = tracker.CameraFrame.from_detection(preview, None, 42)
+        rgb.__getitem__.assert_called_once_with((slice(162, 918), slice(288, 1632)))
+        api.resize.assert_called_with(rgb.__getitem__.return_value, (1920, 1080),
+                                      interpolation=api.INTER_LINEAR)
+        self.assertEqual(frame.size, (1920, 1080))
+
+    def test_camera_retries_lower_resolutions_before_giving_up(self):
+        api = MagicMock(error=RuntimeError, CAP_PROP_FRAME_WIDTH=3, CAP_PROP_FRAME_HEIGHT=4)
+        capture = api.VideoCapture.return_value
+        capture.read.side_effect = [RuntimeError(), (False, None), (True, "frame"), (False, None)]
+        with patch.dict(sys.modules, cv2=api):
+            self.assertEqual(list(tracker._frames(0, 0, Event())), ["frame"])
+        widths = [c.args[1] for c in capture.set.call_args_list if c.args[0] == 3]
+        self.assertEqual(widths, [1920, 1280, 640])
+        capture.release.assert_called_once()

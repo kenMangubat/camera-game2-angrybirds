@@ -17,7 +17,6 @@ from game.vision.pointer import PointerState
 
 class PlayScene:
     def __init__(self, level_path=TOWER):
-        self.allow_click = True
         self.background = assets.landscape()
         self.fork = assets.slingshot()
         self.hud = HUD()
@@ -54,17 +53,15 @@ class PlayScene:
             self.session.sling.cancel_pull()
             self.hud.paused = True
 
-    def change_input(self, *, allow_click: bool):
+    def change_input(self):
         """A new input source has its own clock and no shared gesture history."""
         self.session.sling.cancel_pull()
         self.hud.hover = None
-        self.hud.was_pressed = False
-        self.allow_click = allow_click
 
     def update(self, state: PointerState, seconds: float):
         if not state.visible:
             self.session.sling.cancel_pull()
-        action = self.hud.read(state, self.session.finished, allow_click=self.allow_click)
+        action = self.hud.read(state, self.session.finished)
         if action == "pause":
             self.hud.paused = not self.hud.paused
             return
@@ -90,7 +87,12 @@ class PlayScene:
         if previous_count != len(self.session.critters):
             self.active_bird = len(self.level.critters) - previous_count
             self.trail.clear()
-        if self.session.sling.phase == Phase.FLYING and world.ember_position:
+        # A win freezes the sling in FLYING, so check the result as well.
+        flying = (self.session.sling.phase == Phase.FLYING
+                  and self.session.result == Result.PLAYING)
+        if not flying:
+            self.trail.clear()
+        elif world.ember_position:
             pos = pg.Vector2(world.ember_position)
             if not self.trail or self.trail[-1].distance_to(pos) >= 24:
                 self.trail.append(pos)
@@ -107,7 +109,7 @@ class PlayScene:
         ox, oy = ((-3, -3), (-2, -2), (0, -5))[index % len(self.birds)]
         screen.blit(bird, bird.get_rect(center=(round(x+ox), round(y+oy))))
 
-    def _sling(self, screen):
+    def _sling(self, scenery, screen):
         sling = self.session.sling
         x, y = settings.SLING_ORIGIN
         left, right = (x-29, y), (x+27, y)
@@ -118,16 +120,17 @@ class PlayScene:
         for i in range(len(self.session.critters) - int(loaded)):
             self._bird(screen, first+int(loaded)+i, (x-55-i*47, settings.GROUND_Y-18))
 
-        screen.blit(self.fork, (x-40, y-24))
+        scenery.blit(self.fork, assets.hd((x-40, y-24)))
         if not loaded:
-            pg.draw.lines(screen, "#481f11", False, [left, (x, y+9), right], 5)
+            anchors = [assets.hd(point) for point in (left, (x, y+9), right)]
+            pg.draw.lines(scenery, "#481f11", False, anchors, 8)
             return
         pos = sling.shot.position
         if sling.phase == Phase.PULLING and sling.preview and self.hud.guide:
             for point in self.session.world.trajectory(sling.preview):
-                pg.draw.circle(screen, "#6f96a7", point, 4)
-                pg.draw.circle(screen, "white", point, 3)
-        pg.draw.line(screen, "#411809", right, pos, 9)
+                pg.draw.circle(scenery, "#6f96a7", assets.hd(point), 6)
+                pg.draw.circle(scenery, "white", assets.hd(point), 4)
+        pg.draw.line(scenery, "#411809", assets.hd(right), assets.hd(pos), 14)
         self._bird(screen, first, pos)
         pouch = pos + pg.Vector2(-15, 4)
         pg.draw.line(screen, "#4a1b0c", left, pouch, 9)
@@ -137,18 +140,23 @@ class PlayScene:
             pg.draw.arc(screen, assets.GOLD, (x-29, y-29, 58, 58),
                         pi/2, pi/2 + 2*pi*sling.hover_fraction, 5)
 
-    def draw(self, screen, backdrop=None):
-        screen.blit(self.background if backdrop is None else backdrop, (0, 0))
+    def draw(self, scenery, screen, backdrop=None):
+        """Keep the original character layer over the high-resolution scenery."""
+        scenery.blit(self.background if backdrop is None else backdrop, (0, 0))
+        screen.fill((0, 0, 0, 0))
         world = self.session.world
         for point in self.trail:
-            pg.draw.circle(screen, "white", point, 2)
+            pg.draw.circle(scenery, "white", assets.hd(point), 3)
         for item, pos, angle, health in world.poses():
             damaged = isinstance(item, Wood) and health < item.health
             sprite = self.sprites[item, damaged]
             if abs(angle) > 0.5:
                 sprite = pg.transform.rotozoom(sprite, -angle, 1)
-            screen.blit(sprite, sprite.get_rect(center=pos))
-        self._sling(screen)
+            if isinstance(item, Wood):
+                scenery.blit(sprite, sprite.get_rect(center=assets.hd(pos)))
+            else:
+                screen.blit(sprite, sprite.get_rect(center=pos))
+        self._sling(scenery, screen)
         if world.ember_position is not None:
             self._bird(screen, self.active_bird, world.ember_position)
 
@@ -158,6 +166,8 @@ class PlayScene:
                 ray = pg.Vector2(1, 0).rotate(angle)
                 inner = center + ray * (12 + 46*fraction)
                 pg.draw.line(screen, color, inner, inner + ray * (18*(1-fraction)), 3)
+
+    def draw_hud(self, overlay):
         other = "Practice hut" if self.other == FIRST_LEVEL else "Meadow Tower"
-        self.hud.draw(screen, self.session.score, self.session.finished,
+        self.hud.draw(overlay, self.session.score, self.session.finished,
                       self.session.result == Result.WON, other)

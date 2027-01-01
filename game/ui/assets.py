@@ -19,24 +19,32 @@ HAND_PATHS = (
 )
 
 
+def hd(point):
+    """Map logical game coordinates to pixels in the Full HD layers."""
+    scale = settings.RENDER_SIZE[0] / settings.WINDOW_SIZE[0]
+    return tuple(round(value * scale) for value in point)
+
+
 def camera_background(frame: CameraFrame) -> pg.Surface:
     """Compose a single mirrored frame behind the game, never onto the camera buffer."""
     source = pg.image.frombuffer(frame.rgb, frame.size, "RGB")
-    view = pg.transform.smoothscale(source, settings.WINDOW_SIZE)
+    view = pg.Surface(frame.size)
+    view.blit(source, (0, 0))
     if frame.joints:
+        joints = [hd(joint) for joint in frame.joints]
         for path in HAND_PATHS:
-            points = [frame.joints[index] for index in path]
-            pg.draw.lines(view, "#48515d", False, points, 3)
+            points = [joints[index] for index in path]
+            pg.draw.lines(view, "#48515d", False, points, 4)
             pg.draw.aalines(view, "white", False, points)
-        for joint in frame.joints:
-            pg.draw.circle(view, "#48515d", joint, 4)
-            pg.draw.circle(view, "white", joint, 3)
+        for joint in joints:
+            pg.draw.circle(view, "#48515d", joint, 6)
+            pg.draw.circle(view, "white", joint, 4)
 
-    width, height = settings.WINDOW_SIZE
-    ground = settings.GROUND_Y
+    width, height = frame.size
+    ground = hd((0, settings.GROUND_Y))[1]
     floor = pg.Surface((width, height-ground), pg.SRCALPHA)
     floor.fill((12, 17, 29, 78))
-    pg.draw.line(floor, (255, 255, 255, 205), (0, 0), (width, 0), 2)
+    pg.draw.line(floor, (255, 255, 255, 205), (0, 1), (width, 1), 3)
     view.blit(floor, (0, ground))
     return view
 
@@ -143,7 +151,7 @@ def landscape():
         ellipse("#84921c", x, y+3, 7, 5)
         ellipse("#c9d732", x, y, 7, 3.5)
         ellipse("#f2f590", x, y-2, 6, 1.3)
-    return pg.transform.smoothscale(sky, settings.WINDOW_SIZE)
+    return pg.transform.smoothscale(sky, settings.RENDER_SIZE)
 
 
 def slingshot():
@@ -166,7 +174,7 @@ def slingshot():
         pg.draw.ellipse(image, "#ffe59f", (x+3, y, 22, 5))
         pg.draw.rect(image, "#462014", (x+1, 32, 31, 31), border_radius=5)
         pg.draw.line(image, "#753722", (x+3, 38), (x+27, 38), 4)
-    return pg.transform.smoothscale(image, (80, 146))
+    return pg.transform.smoothscale(image, hd((80, 146)))
 
 
 def beam(block, damaged):
@@ -205,5 +213,5 @@ def beam(block, damaged):
         pg.draw.ellipse(sprite, "#db7f1f", (w//2, h, 18, 5), 2)
     if damaged:
         pg.draw.lines(sprite, INK, False, [(w, 1), (w+8, h-3), (w-6, h+4), (w+2, 2*h)], 4)
-    sprite = pg.transform.smoothscale(sprite, (w, h))
+    sprite = pg.transform.smoothscale(sprite, hd((w, h)))
     return pg.transform.rotate(sprite, 90) if vertical else sprite

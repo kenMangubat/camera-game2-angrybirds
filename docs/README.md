@@ -1,6 +1,6 @@
 # Fingerfling
 
-A slingshot physics game with webcam and mouse controls. The game opens **Meadow Tower**. Knock out all three pigs with up to three birds. Switch to **Practice hut** in the pause menu to play level 1, First Fling.
+A slingshot physics game controlled by your hand through a webcam. The game opens **Meadow Tower**. Knock out all three pigs with up to three birds. Switch to **Practice hut** in the pause menu to play level 1, First Fling.
 
 ![Meadow Tower gameplay](meadow.png)
 
@@ -18,18 +18,20 @@ Contributing, or using an AI assistant? Start with the [architecture guide](ARCH
 
 ## Setup
 
-Use Python 3.12. Run these commands from the project folder on Windows.
+Use 64-bit Windows Python 3.12. In PowerShell, run `python -c "import sys, sysconfig; print(sys.version, sysconfig.get_platform())"` and check for `3.12` and `win-amd64`. For a fresh checkout, run these commands from the project folder.
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\activate
-python -m pip install -r others/requirements.txt
-python main.py
+.\.venv\Scripts\python.exe -m pip install -r others/requirements.txt
+.\.venv\Scripts\python.exe main.py --check
+.\.venv\Scripts\python.exe main.py
 ```
+
+In VS Code, run **Python: Select Interpreter** and select `.venv\Scripts\python.exe`. This keeps the Run button and the package installation in the same environment.
 
 ### Webcam controls
 
-The mirrored webcam fills the playfield behind the slingshot and targets. White lines trace the tracked hand. Press **B** to switch between the live picture and the illustrated meadow while keeping hand control. Press **M** to stop the camera and use the mouse.
+The mirrored webcam fills the playfield behind the slingshot and targets. White lines trace the tracked hand. Press **B** to switch between the live picture and the illustrated meadow while keeping hand control.
 
 1. Show your whole hand to the camera. Point your index finger to move the dot.
 2. Hold the dot over the loaded bird for half a second with your finger straight.
@@ -39,17 +41,15 @@ Hold the dot over a button for one second to press it. Losing your hand for 200 
 
 Press **C** to try the next camera. To start with a particular camera, use `python main.py --camera 1` with an index from 0 to 3. If a camera is busy, close other camera apps, check Windows camera permissions and press **C** to retry.
 
-### Mouse controls
+### Buttons and keys
 
-Run `python main.py --mouse` to play without opening a camera. This mode needs only Pygame and Pymunk. Hover over the bird for half a second without clicking, move down and left, then left-click to launch.
-
-Click a control or hover over it for one second. The eye turns the aiming guide on or off. Pause to resume, restart, or change levels. After a win or loss, choose **Play again** to retry. Press **R** to restart at any time or **Esc** to quit.
+The eye turns the aiming guide on or off. Pause to resume, restart, or change levels. After a win or loss, choose **Play again** to retry. Press **R** to restart at any time or **Esc** to quit.
 
 ### Window
 
 The game opens in full screen. To minimize it, use the button with a line on it, next to the eye, or press **F10**. The game pauses while minimized; open it again from the taskbar. Press **F11** to switch between full screen and a resizable window.
 
-The game keeps its 1280 × 720 layout, with bars where needed. On Windows, startup details and errors go to `%LOCALAPPDATA%\Fingerfling\game.log`.
+The game renders scenery, structures, camera guides and controls at 1920 × 1080. The original character layer and gameplay coordinates stay at 1280 × 720. All layers fit the window together, with bars where needed. The camera requests 1080p and accepts lower resolutions. On Windows, check `%LOCALAPPDATA%\Fingerfling\game.log` for the actual camera resolution, startup details and errors.
 
 Run `python main.py --check` to check packages without starting the camera. Run the headless tests with `python -m unittest discover -s others/tests`.
 

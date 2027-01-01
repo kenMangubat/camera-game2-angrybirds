@@ -1,7 +1,6 @@
-"""Input shared by mouse and hand tracking."""
+"""Hand input in game coordinates."""
 
 from dataclasses import dataclass
-from typing import Protocol
 
 
 @dataclass(frozen=True)
@@ -11,13 +10,3 @@ class PointerState:
     visible: bool
     curled: bool
     timestamp_ms: int
-
-
-class PointerSource(Protocol):
-    def start(self) -> None: ...
-
-    def read(self) -> PointerState:
-        """Return the latest state in game coordinates without blocking."""
-        ...
-
-    def stop(self) -> None: ...

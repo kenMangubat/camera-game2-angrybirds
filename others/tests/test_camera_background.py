@@ -26,12 +26,12 @@ class BackgroundTests(unittest.TestCase):
                 self.assertAlmostEqual(state.y, 540)
 
     def test_frame_is_aligned_with_joints_and_floor(self):
-        frame = CameraFrame(1, (16, 9), bytes([96, 64, 32])*144, ((320, 300),)*21)
+        frame = CameraFrame(1, (1920, 1080), bytes([96, 64, 32])*(1920*1080), ((320, 300),)*21)
         surface = camera_background(frame)
-        self.assertEqual(surface.get_size(), settings.WINDOW_SIZE)
-        self.assertEqual(surface.get_at((320, 300))[:3], (255, 255, 255))
-        self.assertGreater(surface.get_at((700, settings.GROUND_Y)).r, 180)
-        self.assertLess(surface.get_at((700, 690)).r, surface.get_at((700, 610)).r)
+        self.assertEqual(surface.get_size(), (1920, 1080))
+        self.assertEqual(surface.get_at((480, 450))[:3], (255, 255, 255))
+        self.assertGreater(surface.get_at((1050, 960)).r, 180)
+        self.assertLess(surface.get_at((1050, 1035)).r, surface.get_at((1050, 915)).r)
 
     def test_expiry_camera_switch_and_shutdown_clear_the_view(self):
         for action in ("next_camera", "request_stop"):
@@ -48,7 +48,7 @@ class BackgroundTests(unittest.TestCase):
 
     def test_toggle_reuses_same_sample_and_preserves_hand_input(self):
         tracker = HandTracker()
-        frame = CameraFrame(1, (16, 9), bytes(432), ())
+        frame = CameraFrame(1, (1920, 1080), bytes(1920*1080*3), ())
         point = PointerState(400, 500, True, False, 1)
         toggle = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_b)
         events = [[], [], [toggle], [toggle], [pygame.event.Event(pygame.QUIT)]]
@@ -59,12 +59,11 @@ class BackgroundTests(unittest.TestCase):
             patch.object(app, "PlayScene") as scene,
             patch.object(app, "_log"),
             patch.object(app.assets, "camera_background", wraps=camera_background) as compose,
-            patch.object(pygame.display, "flip"),
+            patch.object(app, "_Display"),
         ):
-            with app.ExitStack() as cleanup:
-                app._loop(screen, tracker, cleanup)
+            app._loop(screen, tracker)
         self.assertEqual(compose.call_count, 2)
-        draws = [call.args[1] for call in scene.return_value.draw.call_args_list]
+        draws = [call.args[2] for call in scene.return_value.draw.call_args_list]
         self.assertIs(draws[0], draws[1])
         self.assertIsNone(draws[2])
         self.assertIsNotNone(draws[3])

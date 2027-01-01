@@ -7,6 +7,7 @@ APP_ID = "Fingerfling.Game"
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
 ICON_PATH = ASSETS / "images" / "icon.png"
 FONT_PATH = ASSETS / "fonts" / "DejaVuSans-Bold.ttf"
+DISPLAY_FONT_PATH = ASSETS / "fonts" / "LilitaOne-Regular.ttf"
 CHARACTERS_PATH = ASSETS / "images" / "characters.png"
 MODEL_PATH = ASSETS / "models" / "hand_landmarker.task"
 MODEL_URL = (
@@ -14,7 +15,8 @@ MODEL_URL = (
     "hand_landmarker/float16/1/hand_landmarker.task"
 )
 CAMERA_INDICES = (0, 1, 2, 3)
-CAMERA_SIZE = (640, 480)
+CAMERA_SIZES = ((1920, 1080), (1280, 720), (640, 480))
+DETECTION_WIDTH = 640
 CAMERA_FPS = 30
 CAMERA_STOP_TIMEOUT = 2.0
 HAND_AREA = 0.70
@@ -29,6 +31,7 @@ FPS_SAMPLE_MS = 1000
 
 # Logical game coordinates stay fixed even when the window is resized.
 WINDOW_SIZE = (1280, 720)
+RENDER_SIZE = (1920, 1080)
 FPS = 60
 BACKGROUND_COLOR = (17, 24, 44)
 POINTER_COLOR = (90, 237, 220)
@@ -74,12 +77,12 @@ PREVIEW_STEPS = 120
 PREVIEW_INTERVAL = 5
 VICTORY_STEPS = PHYSICS_HZ
 BURST_STEPS = PHYSICS_HZ // 3
-RETRY_RECT = (502, 378, 276, 64)
+RETRY_RECT = (480, 382, 320, 64)
 SCENERY_SEED = 17
 PIG_POINTS = 500
 BLOCK_POINTS = 50
 RESERVE_POINTS = 1000
-PAUSE_CENTER = (55, 54)
-GUIDE_CENTER = (152, 54)
-MINIMIZE_CENTER = (249, 54)
-CONTROL_RADIUS = 44
+PAUSE_CENTER = (54, 52)
+GUIDE_CENTER = (130, 52)
+MINIMIZE_CENTER = (206, 52)
+CONTROL_RADIUS = 34

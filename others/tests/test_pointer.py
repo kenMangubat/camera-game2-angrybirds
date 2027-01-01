@@ -1,4 +1,4 @@
-"""Exercise mouse input and rendering without opening a window."""
+"""Exercise hand input and rendering without opening a window."""
 
 import os
 from pathlib import Path
@@ -13,36 +13,29 @@ from game import app, settings
 from game.entities.slingshot import Phase
 from game.levels.loader import FIRST_LEVEL
 from game.levels.session import Result
+from game.ui.assets import hd
+from game.ui.hud import camera_notice
 from game.ui.scenes import PlayScene
 from game.vision.hand_tracker import HandTracker, CameraStatus
-from game.vision.mouse_pointer import MousePointer
 from game.vision.pointer import PointerState
 
 
+class FakeTracker(HandTracker):
+    """Replay pointer states without opening a camera."""
+
+    def __init__(self, *states):
+        super().__init__()
+        self.states = iter(states)
+
+    def start(self):
+        pass
+
+    def snapshot(self):
+        state = next(self.states, PointerState(0, 0, False, False, 0))
+        return state, CameraStatus(0, (1920, 1080)), None
+
+
 class PointerTests(unittest.TestCase):
-    def test_mouse_movement_and_left_button(self):
-        positions = [(40, 70), (600, 300), (1200, 690)]
-        buttons = [(False, False, True), (True, False, False), (False, False, False)]
-        with (
-            patch.object(pygame.mouse, "get_pos", side_effect=positions),
-            patch.object(pygame.mouse, "get_pressed", side_effect=buttons),
-            patch.object(pygame.time, "get_ticks", side_effect=[10, 27, 44]),
-        ):
-            pointer = MousePointer()
-            self.assertEqual(pointer.read(), PointerState(40, 70, True, False, 10))
-            self.assertEqual(pointer.read(), PointerState(600, 300, True, True, 27))
-            self.assertEqual(pointer.read(), PointerState(1200, 690, True, False, 44))
-
-    def test_letterbox_bars_do_not_send_clicks_or_invalid_coordinates(self):
-        with (
-            patch.object(pygame.mouse, "get_pos", return_value=(-12, 800)),
-            patch.object(pygame.mouse, "get_pressed", return_value=(True, False, False)),
-        ):
-            state = MousePointer().read()
-        self.assertFalse(state.visible)
-        self.assertFalse(state.curled)
-        self.assertEqual((state.x, state.y), (0, 719))
-
     def test_invisible_pointer_leaves_screen_unchanged(self):
         screen = pygame.Surface(settings.WINDOW_SIZE)
         screen.fill(settings.BACKGROUND_COLOR)
@@ -66,7 +59,7 @@ class WindowTests(unittest.TestCase):
         self.windows = self.enterContext(patch.object(app.ctypes, "windll", create=True))
         self.enterContext(patch.object(app.sys, "platform", "win32"))
 
-    def test_camera_error_can_switch_to_mouse_in_place(self):
+    def test_camera_error_offers_no_mouse_mode(self):
         tracker = HandTracker()
         tracker._publish(CameraStatus(error="Camera unavailable"))
         events = [[], [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_m)],
@@ -74,17 +67,16 @@ class WindowTests(unittest.TestCase):
         with (
             patch.object(tracker, "start"),
             patch.object(pygame.event, "get", side_effect=events),
-            patch.object(MousePointer, "read", return_value=PointerState(0, 0, True, False, 0)) as read,
+            patch.object(tracker, "snapshot", wraps=tracker.snapshot) as snapshot,
         ):
             self.assertEqual(app.run(tracker), 0)
-        read.assert_called_once()
+        self.assertEqual(snapshot.call_count, 2)  # M no longer replaces the tracker.
         self.assertIn("Camera unavailable", self.log.read_text(encoding="utf-8"))
 
     def test_hand_uses_dwell_instead_of_curl_to_press_pause(self):
         pygame.font.init()
         self.addCleanup(pygame.font.quit)
         scene = PlayScene()
-        scene.allow_click = False
         for ms in (0, 500, 999):
             scene.update(PointerState(*settings.PAUSE_CENTER, True, True, ms), 1/60)
             self.assertFalse(scene.hud.paused)
@@ -95,17 +87,17 @@ class WindowTests(unittest.TestCase):
         pygame.font.init()
         self.addCleanup(pygame.font.quit)
         scene = PlayScene(FIRST_LEVEL)
-        for mouse in (False, True):
-            scene.change_input(allow_click=False)
+        for _ in range(2):
+            scene.change_input()
             for ms, x in [(50000, 220), (50500, 220), (50800, 90)]:
                 scene.update(PointerState(x, 520, True, False, ms), 1/60)
             self.assertEqual(scene.session.sling.phase, Phase.PULLING)
-            scene.change_input(allow_click=mouse)
+            scene.change_input()
             scene.update(PointerState(90, 560, True, True, 10), 1/60)
             self.assertEqual(scene.session.sling.phase, Phase.IDLE)
             self.assertEqual(len(scene.session.critters), 3)
             scene.update(PointerState(*settings.PAUSE_CENTER, True, False, 800), 1/60)
-            scene.change_input(allow_click=mouse)
+            scene.change_input()
             scene.update(PointerState(*settings.PAUSE_CENTER, True, False, 1850), 1/60)
             self.assertFalse(scene.hud.paused)
 
@@ -113,13 +105,14 @@ class WindowTests(unittest.TestCase):
         pygame.font.init()
         self.addCleanup(pygame.font.quit)
         scene = PlayScene(FIRST_LEVEL)
-        screen = pygame.Surface(settings.WINDOW_SIZE)
+        scenery = pygame.Surface(settings.RENDER_SIZE)
+        screen = pygame.Surface(settings.WINDOW_SIZE, pygame.SRCALPHA)
         for i in range(180):
             point = (220, 520) if i <= 30 else (90, 560)
             state = PointerState(*point, True, i == 48, round(i*1000/60))
             scene.update(state, 1/60)
             if i in (10, 45, 70, 102, 179):
-                scene.draw(screen)
+                scene.draw(scenery, screen)
         self.assertEqual(scene.session.result, Result.WON)
         self.assertTrue(scene.session.finished)
         for ms in (3000, 3999, 4000):
@@ -129,16 +122,48 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(len(scene.session.critters), 3)
         self.assertEqual(len(scene.session.world.targets), 4)
 
+    def test_hd_result_overlay_tracks_logical_buttons_and_clears_on_replay(self):
+        pygame.font.init()
+        self.addCleanup(pygame.font.quit)
+        scene = PlayScene()
+        overlay = pygame.Surface(settings.RENDER_SIZE, pygame.SRCALPHA)
+        scene.session.result = Result.LOST
+        scene.draw_hud(overlay)
+        self.assertEqual(overlay.get_at((0, 0)).a, 157)
+        for action, point in (("retry", scene.retry.center), ("switch", scene.hud.switch.center),
+                              ("minimize", settings.PAUSE_CENTER)):
+            self.assertEqual(overlay.get_at(hd(point)).a, 255)
+            self.assertEqual(scene.hud._hit(PointerState(*point, True, False, 0), True), action)
+        for ms in (0, 1000):
+            scene.update(PointerState(*scene.retry.center, True, False, ms), 0)
+        scene.draw_hud(overlay)
+        self.assertEqual(overlay.get_at(hd(scene.retry.center)).a, 0)
+        self.assertEqual(overlay.get_at(hd(settings.GUIDE_CENTER)).a, 255)
+
+    def test_camera_prompt_fits_below_result_and_hides_when_tracking(self):
+        pygame.font.init()
+        self.addCleanup(pygame.font.quit)
+        ready = CameraStatus(0, (1920, 1080))
+        self.assertIsNone(camera_notice(ready, True))
+        for status in (ready, CameraStatus(), CameraStatus(error=settings.MODEL_URL),
+                       CameraStatus(error="Model missing", can_switch=False)):
+            notice = camera_notice(status, False, modal=True)
+            self.assertLessEqual(notice.get_height(), 180)
+            self.assertLess(notice.get_width(), 1100)
+
     def test_tower_hud_pauses_toggles_and_switches_levels(self):
         pygame.font.init()
         self.addCleanup(pygame.font.quit)
         scene = PlayScene()
-        screen = pygame.Surface(settings.WINDOW_SIZE)
+        scenery = pygame.Surface(settings.RENDER_SIZE)
+        screen = pygame.Surface(settings.WINDOW_SIZE, pygame.SRCALPHA)
 
         def press(point):
-            scene.update(PointerState(*point, True, True, 0), 1/60)
-            scene.update(PointerState(*point, True, False, 10), 1/60)
-            scene.draw(screen)
+            # Leave the control first, then hold over it for one second.
+            scene.update(PointerState(0, 0, False, False, 0), 0)
+            for ms in (0, 1000):
+                scene.update(PointerState(*point, True, False, ms), 1/60)
+            scene.draw(scenery, screen)
 
         self.assertEqual(len(scene.level.clunkers), 3)
         press(settings.GUIDE_CENTER)
@@ -162,12 +187,13 @@ class WindowTests(unittest.TestCase):
         pygame.font.init()
         self.addCleanup(pygame.font.quit)
         scene = PlayScene()
-        screen = pygame.Surface(settings.WINDOW_SIZE)
+        scenery = pygame.Surface(settings.RENDER_SIZE)
+        screen = pygame.Surface(settings.WINDOW_SIZE, pygame.SRCALPHA)
         for i in range(240):
             point = (220, 520) if i <= 30 else (90, 573)
             scene.update(PointerState(*point, True, i == 48, round(i*1000/60)), 1/60)
             if i in (0, 45, 115, 239):
-                scene.draw(screen)
+                scene.draw(scenery, screen)
         self.assertEqual(scene.session.result, Result.WON)
         self.assertTrue(scene.session.finished)
         broken = len(scene.level.blocks) - len(scene.session.world.targets)
@@ -177,15 +203,41 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(len(scene.session.critters), 3)
         self.assertFalse(scene.trail)
 
+    def test_trail_disappears_when_flight_ends(self):
+        pygame.font.init()
+        self.addCleanup(pygame.font.quit)
+        for path in (None, FIRST_LEVEL):  # A winning shot, then one that only lands.
+            with self.subTest(path=path):
+                scene = PlayScene(path) if path else PlayScene()
+                seen = False
+                for i in range(240):
+                    point = (220, 520) if i <= 30 else ((90, 573) if path is None else (150, 540))
+                    scene.update(PointerState(*point, True, i == 48, round(i*1000/60)), 1/60)
+                    flying = (scene.session.sling.phase == Phase.FLYING
+                              and scene.session.result == Result.PLAYING)
+                    seen |= flying and len(scene.trail) > 1
+                    if not flying:
+                        self.assertFalse(scene.trail)
+                self.assertTrue(seen)
+                expected = Result.WON if path is None else Result.PLAYING
+                self.assertEqual(scene.session.result, expected)
+
     def test_loop_redraws_pointer_and_exits(self):
         start, end = (100, 120), (930, 490)
         frames = []
 
-        def capture_frame():
+        present = app._Display.present
+
+        def capture_frame(display):
             screen = pygame.display.get_surface()
             self.assertEqual(screen.get_size(), (1280, 720))
             self.assertFalse(pygame.mouse.get_visible())
-            frames.append((screen.get_at(start)[:3], screen.get_at(end)[:3]))
+            self.assertEqual(display.scenery.get_size(), (1920, 1080))
+            self.assertEqual(display.action.get_size(), settings.WINDOW_SIZE)
+            self.assertEqual(display.overlay.get_size(), (1920, 1080))
+            frames.append((display.overlay.get_at((150, 180))[:3],
+                           display.overlay.get_at((1395, 735))[:3]))
+            present(display)
             if len(frames) == 1:
                 # The dummy driver cannot toggle full screen through pygame.
                 Window.from_display_module().set_windowed()
@@ -196,12 +248,12 @@ class WindowTests(unittest.TestCase):
         events = [[], [], [pygame.event.Event(pygame.QUIT)]]
         with (
             patch.object(pygame.event, "get", side_effect=events),
-            patch.object(pygame.mouse, "get_pos", side_effect=[start, end]),
-            patch.object(pygame.mouse, "get_pressed", side_effect=[(False,), (True,)]),
-            patch.object(pygame.display, "flip", side_effect=capture_frame),
+            patch.object(app._Display, "present", capture_frame),
             patch.object(settings, "FPS_SAMPLE_MS", 1),
         ):
-            self.assertEqual(app.run(MousePointer()), 0)
+            tracker = FakeTracker(PointerState(*start, True, False, 0),
+                                  PointerState(*end, True, True, 17))
+            self.assertEqual(app.run(tracker), 0)
 
         self.assertFalse(pygame.display.get_init())
         self.assertEqual(frames[0][0], settings.POINTER_COLOR)
@@ -209,10 +261,10 @@ class WindowTests(unittest.TestCase):
         self.assertNotEqual(frames[1][0], settings.POINTER_COLOR)
         self.assertNotEqual(frames[0][1], settings.CURLED_COLOR)
         log = self.log.read_text(encoding="utf-8")
-        for field in (settings.APP_VERSION, "screens=", "camera=off", "average FPS"):
+        for field in (settings.APP_VERSION, "screens=", "camera=starting", "average FPS"):
             self.assertIn(field, log)
 
-    def test_minimize_button_works_by_hover_and_click(self):
+    def test_minimize_button_works_by_hover(self):
         pygame.font.init()
         self.addCleanup(pygame.font.quit)
         scene = PlayScene()
@@ -220,9 +272,6 @@ class WindowTests(unittest.TestCase):
             for ms in (0, 1000, 2500):
                 scene.update(PointerState(*settings.MINIMIZE_CENTER, True, False, ms), 1/60)
             iconify.assert_called_once_with()
-            scene.update(PointerState(640, 200, True, False, 2600), 1/60)
-            scene.update(PointerState(*settings.MINIMIZE_CENTER, True, True, 2700), 1/60)
-            self.assertEqual(iconify.call_count, 2)
 
     def test_window_keys_and_pause_when_minimized(self):
         def key(value):
@@ -238,7 +287,7 @@ class WindowTests(unittest.TestCase):
             patch.object(pygame.display, "iconify") as iconify,
             patch.object(PlayScene, "pause") as pause,
         ):
-            self.assertEqual(app.run(MousePointer()), 0)
+            self.assertEqual(app.run(FakeTracker()), 0)
         for action in (toggle, iconify, pause):
             action.assert_called_once_with()
 
@@ -258,7 +307,7 @@ class WindowTests(unittest.TestCase):
             startup.attach_mock(init, "init")
             startup.attach_mock(icon, "icon")
             startup.attach_mock(mode, "mode")
-            self.assertEqual(app.run(MousePointer()), 0)
+            self.assertEqual(app.run(FakeTracker()), 0)
         self.assertEqual(startup.mock_calls, [
             call.dpi(2),
             call.app_id("Fingerfling.Game"),
@@ -269,7 +318,7 @@ class WindowTests(unittest.TestCase):
 
     def test_error_logged_and_shown_after_pointer_cleanup(self):
         pointer = Mock()
-        pointer.read.side_effect = RuntimeError("Pointer failed")
+        pointer.snapshot.side_effect = RuntimeError("Pointer failed")
         with patch.object(pygame.event, "get", return_value=[]):
             self.assertEqual(app.run(pointer), 1)
         pointer.stop.assert_called_once_with()

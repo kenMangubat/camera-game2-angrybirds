@@ -2,7 +2,7 @@
 
 This is the technical guide for any developer or AI assistant working on the game. Read it before writing code. [INSTRUCTIONS.md](INSTRUCTIONS.md) defines what the game does; this file defines how it is built and where each file goes.
 
-**Current state** — Milestone 3 is complete. The prototype opens Meadow Tower with webcam input by default. First Fling is available as Practice hut in the pause menu. Use `--mouse` for mouse input or `--check` for the package check. Files marked *planned* below have not been written.
+**Current state** — Milestone 3 is complete. The prototype opens Meadow Tower with webcam input by default. First Fling is available as Practice hut in the pause menu. The webcam is the only input; there is no mouse mode. Use `--check` for the package check. Files marked *planned* below have not been written.
 
 ## 1. Rules
 
@@ -10,12 +10,13 @@ This is the technical guide for any developer or AI assistant working on the gam
 2. Keep `main.py` thin: parse arguments, check packages, call `game.app.run()`.
 3. Keep the release game original. The prototype's meadow theme and tower adapt screenshots supplied for this UI change. Keep these separate from the original campaign and review the artwork before distribution.
 4. Only `game/vision/` may import `cv2` or `mediapipe`. Only `game/physics/` may import `pymunk`.
-5. Gameplay code never reads the camera or mouse directly. It reads `PointerState` (section 5).
+5. Gameplay code never reads the camera directly. It reads `PointerState` (section 5).
 6. Put tunable numbers in `game/settings.py`, and level layouts in JSON.
 7. Process camera frames in memory only. Never save or upload them.
 8. Build one milestone at a time (section 11), and update this file when a design decision changes.
 9. The game will be released as a Windows `.exe` and must play the same on other computers. Follow section 13 in every milestone, not only at the end.
 10. Never delete, clear or overwrite anything in `D:\App` except `D:\App\Fingerfling`. Other apps are stored there.
+11. **Do not change the bird and pig designs unless the programmer explicitly asks.** This covers `assets/images/characters.png` and how the characters are drawn in the game. Do not edit, redraw, recolour, replace, add or remove any of them, even as part of another task or to satisfy another rule here. If a task seems to need it, ask first.
 
 ## 2. Technology
 
@@ -48,10 +49,9 @@ game/
   app.py                     Windows setup, diagnostics, window, loop and pointer drawing
   settings.py                All tunable constants
   vision/
-    pointer.py               PointerState and the PointerSource interface
+    pointer.py               PointerState
     hand_tracker.py          Webcam thread, camera selection and HandLandmarker
     gestures.py              Landmark mapping, One Euro smoothing and curl timing
-    mouse_pointer.py         Mouse version, for development
   physics/
     world.py                 Pymunk space, fixed steps, body creation, trajectory
     damage.py                Impact damage and removal queue
@@ -74,6 +74,7 @@ assets/
   images/  sounds/  fonts/   Original or properly licensed files only
   images/characters.png      Prototype sprite sheet adapted from supplied screenshots
   fonts/DejaVuSans-Bold.ttf  Bundled with LICENSE_DEJAVU
+  fonts/LilitaOne-Regular.ttf  Bundled with OFL-LilitaOne.txt
   images/icon.png            planned  Window and taskbar icon, 256 x 256
   images/icon.ico            planned  Icon for the .exe (section 14)
   models/hand_landmarker.task  Bundled hand model (section 6)
@@ -90,7 +91,6 @@ Build file paths from `Path(__file__)`, not the current directory, so the game r
 ```text
 webcam -> hand_tracker (thread) -> gestures -> PointerState
                                                     |
-mouse  -> mouse_pointer ----------------------------+
                                                     v
                          app -> current scene -> slingshot -> physics world
                                     |                              |
@@ -108,11 +108,10 @@ mouse  -> mouse_pointer ----------------------------+
 
 ## 5. Pointer interface
 
-Hand tracking and the mouse produce the same object, so the game can be built and tested without a camera.
+Hand tracking produces this object. Tests create it directly, so they need no camera.
 
 ```python
 from dataclasses import dataclass
-from typing import Protocol
 
 @dataclass(frozen=True)
 class PointerState:
@@ -121,16 +120,11 @@ class PointerState:
     visible: bool      # False when no hand is found
     curled: bool       # True while the index finger is curled
     timestamp_ms: int
-
-class PointerSource(Protocol):
-    def start(self) -> None: ...
-    def read(self) -> PointerState: ...   # Returns at once with the latest state
-    def stop(self) -> None: ...
 ```
 
-`python main.py --mouse` selects the mouse source. Holding the left button means `curled`. Pygame reports positions in game coordinates. The mouse source hides the pointer and ignores clicks outside the game surface.
+`HandTracker.snapshot()` returns the latest state at once, with the camera status and picture. The Windows cursor stays hidden over the game.
 
-Hover over the loaded bird without clicking to grab it, pull down and left, then left-click to launch. The dotted path uses the same aim correction as the launch and stops at the first predicted contact. The pull is capped above the ground so Ember starts clear of the terrain.
+Hold the pointer over the loaded bird to grab it, pull down and left, then curl the index finger to launch. The dotted path uses the same aim correction as the launch and stops at the first predicted contact. The pull is capped above the ground so Ember starts clear of the terrain.
 
 The meadow theme renders Ember with three bird sprites and normal Clunkers with three pig sprites. The optional block field `finish` selects wood, stone, ice or a triangular cap. Caps have triangular colliders. All these pieces use wood density, friction and health.
 
@@ -158,13 +152,13 @@ result = landmarker.detect_for_video(image, timestamp_ms)  # Must always increas
 hands = result.hand_landmarks  # Empty list when no hand is visible
 ```
 
-**Thread.** The worker publishes the latest pointer, camera status, mirrored RGB crop and projected joints together under one lock. The renderer reuses the composed background until a new frame arrives. It drops the picture on camera switch, mouse fallback or a 200 ms stall. Gameplay still reads only `PointerState`. Frames stay in memory and never enter the logs.
+**Thread.** The worker resizes the mirrored RGB crop directly to 1920 × 1080, then publishes it with the latest pointer, camera status and projected joints under one lock. The renderer reuses the composed background until a new frame arrives. It drops the picture on camera switch or a 200 ms stall. Gameplay still reads only `PointerState`. Frames stay in memory and never enter the logs.
 
 **Position.**
 
 - Flip the frame horizontally so the pointer moves like a mirror.
 - Use landmark 8 (index fingertip).
-- Use the central 70% of the largest 16:9 region for both the live image and the pointer. A 640 × 480 feed displays a 448 × 252 crop. MediaPipe sees the full frame. Clamp the pointer to the window, leaving off-screen joints unclamped for line clipping.
+- Use the central 70% of the largest 16:9 region for both the live image and the pointer. A 1920 × 1080 feed supplies a 1344 × 756 crop. MediaPipe sees the whole frame scaled proportionally to at most 640 pixels wide. Use the camera's actual frame dimensions to project the normalized landmarks. Clamp the pointer to the window, leaving off-screen joints unclamped for line clipping.
 - Smooth with a One Euro filter: steady when still, responsive when moving.
 
 **Curl.** Measure the angle at landmark 6, between landmarks 5 and 8.
@@ -302,8 +296,8 @@ Scenes change in this order: Menu -> Level select -> Play -> Result -> Play or L
 
 | # | Milestone | Done when |
 | --- | --- | --- |
-| 1 | Window, loop, settings, mouse pointer | `python main.py --mouse` shows a moving pointer |
-| 2 | Physics, blocks, slingshot, Ember, level 1 | Level 1 can be won and lost with the mouse |
+| 1 | Window, loop, settings, pointer | The window shows a moving pointer |
+| 2 | Physics, blocks, slingshot, Ember, level 1 | Level 1 can be won and lost |
 | 3 | Hand tracking and gestures | Level 1 can be won with a finger |
 | 4 | All critters and blocks | Each ability works once per launch |
 | 5 | Scenes, HUD, score, saving | A full game can be played without the keyboard |
@@ -325,7 +319,7 @@ Test without a camera or window: curl detection from made-up landmarks, every sl
 | --- | --- |
 | Package missing | Prints the install command and exits |
 | Model file missing | Shows the expected path and download link |
-| Camera missing or busy | Explains the problem and offers mouse mode |
+| Camera missing or busy | Explains the problem; C tries another camera |
 | Hand not visible | Shows "Show your hand to the camera" and cancels the pull |
 
 ## 13. Same behaviour on every device
@@ -334,8 +328,8 @@ Differences between computers usually come from screen scaling, frame rate, came
 
 **Graphics**
 
-- Draw everything on one fixed 1280 x 720 surface. Never position anything using the real screen size.
-- Let Pygame scale that surface to the window. It keeps the proportions, adds bars where needed and converts mouse positions back to game coordinates:
+- Keep the world, hand input and hit tests in fixed 1280 × 720 coordinates. Use `assets.hd()` to map logical points onto the 1920 × 1080 scenery and interface layers.
+- Present three streaming textures through the same Pygame SDL viewport. Draw the camera or meadow, tower, fork and trajectory at 1080p, then the original transparent character layer at 720p, then the interface and pointer at 1080p. Pygame keeps the proportions and adds bars where needed. Create the display once with
 
   ```python
   pygame.display.set_mode(
@@ -359,9 +353,9 @@ Differences between computers usually come from screen scaling, frame rate, came
 
 **Camera**
 
-- Request 640 x 480 at 30 FPS, but accept whatever the camera provides. Read the size from each frame.
+- Request 1920 × 1080 at 30 FPS. If the first read fails, try 1280 × 720 and 640 × 480. Accept the size the camera provides and read it from each frame.
 - Try `cv2.CAP_DSHOW` first, then the default backend. Try camera numbers 0 to 3, and let the player choose when there are several.
-- `--camera N` selects one index at startup. C cycles through available cameras and M stops webcam input and switches to the mouse.
+- `--camera N` selects one index at startup. C cycles through available cameras.
 - Camera and hand-tracking speed must never affect physics speed.
 
 **Files**
@@ -412,7 +406,7 @@ The `.ico` must contain 16, 24, 32, 48, 64, 128 and 256 px sizes. Use a simple, 
 
 **Before building**
 
-- Make starting without arguments run the full game with hand tracking, because players will double-click the `.exe`. Keep `--mouse`.
+- Make starting without arguments run the full game with hand tracking, because players will double-click the `.exe`.
 - Skip the package check when `getattr(sys, "frozen", False)` is true.
 
 **Build.** Use a virtual environment containing only this project's packages. Run from the project root in PowerShell:
@@ -443,7 +437,7 @@ python -m PyInstaller --noconfirm --onedir --windowed --name Fingerfling `
 | Windows scaling at 100%, 125% and 150% | Sharp, correctly sized window |
 | The same scripted launch at 30 and 60 FPS | Same physics result |
 | A different webcam, in bright and dim light | Grab, pull and launch all work |
-| No webcam, or camera permission turned off | Clear message and mouse mode |
+| No webcam, or camera permission turned off | Clear message; C retries |
 | App folder moved, including to a path with spaces | Game starts and progress is kept |
 | Icon in File Explorer, title bar, taskbar and when pinned | Fingerfling icon everywhere |
 
