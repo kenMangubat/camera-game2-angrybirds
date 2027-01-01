@@ -14,6 +14,8 @@ This is the technical guide for any developer or AI assistant working on the gam
 6. Put tunable numbers in `game/settings.py`, and level layouts in JSON.
 7. Process camera frames in memory only. Never save or upload them.
 8. Build one milestone at a time (section 11), and update this file when a design decision changes.
+9. The game will be released as a Windows `.exe` and must play the same on other computers. Follow section 13 in every milestone, not only at the end.
+10. Never delete, clear or overwrite anything in `D:\App` except `D:\App\Fingerfling`. Other apps are stored there.
 
 ## 2. Technology
 
@@ -25,6 +27,8 @@ Versions checked together on Python 3.12, Windows:
 | opencv-contrib-python | 5.1.0.95 | Reading the webcam |
 | pygame | 2.6.1 | Window, drawing and sound |
 | pymunk | 7.4.0 | 2D physics |
+
+`others/requirements.txt` pins these exact versions. Change a version only on purpose, then repeat the checks in section 14.
 
 Do not install `opencv-python` as well; it conflicts with the contrib build that MediaPipe requires.
 
@@ -67,15 +71,16 @@ game/
     assets.py                planned  Loads images, sounds and fonts
 assets/
   images/  sounds/  fonts/   Original or properly licensed files only
+  images/icon.png            planned  Window and taskbar icon, 256 x 256
+  images/icon.ico            planned  Icon for the .exe (section 14)
   models/hand_landmarker.task  planned  Hand model (section 6)
 docs/                        README, INSTRUCTIONS, ARCHITECTURE
 others/
   requirements.txt  .gitignore
   tests/test_*.py            Automated tests
-  save.json                  planned  Player progress; add to .gitignore
 ```
 
-Build file paths from `Path(__file__)`, not the current directory, so the game runs from anywhere.
+Build file paths from `Path(__file__)`, not the current directory, so the game runs from anywhere, including inside the `.exe`. Player progress and logs do not belong in the project; see section 13.
 
 ## 4. How it fits together
 
@@ -158,7 +163,8 @@ hands = result.hand_landmarks  # Empty list when no hand is visible
 **Curl.** Measure the angle at landmark 6, between landmarks 5 and 8.
 
 - Curled below 110 degrees; straight above 150 degrees. Between them, keep the previous state.
-- Require three frames in a row before changing state.
+- Require the new state to last 100 ms before changing. Do not count frames, because camera speed differs between devices.
+- Convert landmarks from 0-1 values to pixels before measuring the angle. Otherwise the camera's shape (4:3 or 16:9) changes the result.
 
 **Aim correction.** Curling moves the fingertip, which would spoil the aim. The slingshot keeps a short pointer history and launches with the position from 150 ms before `curled` became true.
 
@@ -263,7 +269,7 @@ The loader rejects unknown materials, critters and joint types, and names the fi
 - **Lose:** no critters remain, the last one has settled, and a Clunker is still standing.
 - **Stars:** three with two or more critters left, two with one left, one with none left.
 - **Score:** 500 per Clunker, 50 per broken block, 1000 per unused critter.
-- **Save:** best stars and score per level in `others/save.json`. If it is missing or damaged, start fresh without crashing.
+- **Save:** best stars and score per level in `%LOCALAPPDATA%\Fingerfling\save.json`. If it is missing or damaged, start fresh without crashing.
 - **Unlocking:** winning a level unlocks the next.
 
 Scenes change in this order: Menu -> Level select -> Play -> Result -> Play or Level select.
@@ -278,7 +284,8 @@ Scenes change in this order: Menu -> Level select -> Play -> Result -> Play or L
 | 4 | All critters and blocks | Each ability works once per launch |
 | 5 | Scenes, HUD, score, saving | A full game can be played without the keyboard |
 | 6 | Levels 2 to 10 | Every level passes the checks in section 9 |
-| 7 | Art, sound, tuning | No placeholder art remains |
+| 7 | Art, sound, icon, tuning | No placeholder art remains |
+| 8 | Windows `.exe` in `D:\App\Fingerfling` | Every check in section 14 passes on a second computer |
 
 ## 12. Testing and errors
 
@@ -296,3 +303,107 @@ Test without a camera or window: curl detection from made-up landmarks, every sl
 | Model file missing | Shows the expected path and download link |
 | Camera missing or busy | Explains the problem and offers mouse mode |
 | Hand not visible | Shows "Show your hand to the camera" and cancels the pull |
+
+## 13. Same behaviour on every device
+
+Differences between computers usually come from screen scaling, frame rate, cameras, missing files or different package versions. These rules remove those causes.
+
+**Graphics**
+
+- Draw everything on one fixed 1280 x 720 surface. Never position anything using the real screen size.
+- Let Pygame scale that surface to the window. It keeps the proportions, adds bars where needed and converts mouse positions back to game coordinates:
+
+  ```python
+  pygame.display.set_mode(settings.WINDOW_SIZE, pygame.SCALED | pygame.RESIZABLE)
+  ```
+
+- Turn on DPI awareness before creating the window (see the start-up code below), so Windows scaling of 125% or 150% does not blur or crop the game.
+- Load fonts from `assets/fonts/`. Never use `pygame.font.SysFont`, because installed fonts differ.
+
+**Logic**
+
+- Advance physics only in fixed `1/120` s steps. Never multiply physics by the frame time, and never run one step per drawn frame.
+- On a slow computer, drop the time beyond the 0.1 s catch-up limit. The game then slows down instead of becoming unstable.
+- Measure gameplay time, such as the 6 s settling limit, in physics steps. Measure finger gestures in milliseconds. Never count frames.
+- Apply launches and abilities at the start of a physics step.
+- Create blocks in the order listed in the level file. Use a seeded `random.Random` if gameplay ever needs randomness.
+
+**Camera**
+
+- Request 640 x 480 at 30 FPS, but accept whatever the camera provides. Read the size from each frame.
+- Try `cv2.CAP_DSHOW` first, then the default backend. Try camera numbers 0 to 3, and let the player choose when there are several.
+- Camera and hand-tracking speed must never affect physics speed.
+
+**Files**
+
+- Ship every file the game needs, including the hand model. Never download anything while playing.
+- Write only to `%LOCALAPPDATA%\Fingerfling\`: `save.json` and `game.log`. The app's own folder may be read-only.
+- The `.exe` has no console, so write errors to `game.log` and show them in a window. Record the app version, screen size, camera size and average frame rate at start-up to help diagnose problems on other devices.
+
+**Start-up code.** `app.py` runs this on Windows before creating the window:
+
+```python
+import ctypes
+
+try:
+    ctypes.windll.shcore.SetProcessDpiAwareness(2)
+except OSError:
+    pass  # Already set
+# Gives the game its own taskbar entry and icon instead of Python's
+ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Fingerfling.Game")
+
+pygame.init()
+pygame.display.set_icon(pygame.image.load(ICON_PATH))  # Before set_mode
+```
+
+## 14. Windows app
+
+The finished app goes in `D:\App\Fingerfling\`, with `Fingerfling.exe` inside. Build it only when the user asks.
+
+**Icon.** Two files are needed, both made from the same original artwork:
+
+| File | Where it appears |
+| --- | --- |
+| `assets/images/icon.ico` | On `Fingerfling.exe` in File Explorer, on shortcuts and when pinned |
+| `assets/images/icon.png` | In the window's title bar and on the taskbar while playing |
+
+The `.ico` must contain 16, 24, 32, 48, 64, 128 and 256 px sizes. Use a simple, bold shape with a transparent background that is still clear at 16 px on light and dark taskbars.
+
+**Before building**
+
+- Make starting without arguments run the full game with hand tracking, because players will double-click the `.exe`. Keep `--mouse`.
+- Skip the package check when `getattr(sys, "frozen", False)` is true.
+
+**Build.** Use a virtual environment containing only this project's packages. Run from the project root in PowerShell:
+
+```powershell
+python -m pip install -r others/requirements.txt pyinstaller==6.22.3
+$root = (Get-Location).Path
+$work = "$env:TEMP\fingerfling-build"
+python -m PyInstaller --noconfirm --onedir --windowed --name Fingerfling `
+  --icon "$root\assets\images\icon.ico" `
+  --add-data "$root\assets;assets" `
+  --add-data "$root\game\levels\data;game\levels\data" `
+  --collect-all mediapipe `
+  --distpath "D:\App" --workpath $work --specpath $work main.py
+```
+
+- This replaces `D:\App\Fingerfling` and leaves other apps alone. Close the game first.
+- Use `--onedir`, not `--onefile`. A single file must unpack itself at every start, which is slow and more likely to trigger antivirus warnings.
+- Expect about 350 MB, mostly from hand tracking and its dependencies.
+
+**Sharing.** Zip and send the whole `Fingerfling` folder. The `.exe` does not work without the `_internal` folder beside it. Players need 64-bit Windows 10 or 11 and a webcam, but not Python. Windows may show a SmartScreen warning because the app is not signed.
+
+**Release checks.** Passing on the development laptop is not enough. Test on at least one other computer without Python:
+
+| Check | Expected result |
+| --- | --- |
+| Screens at 1366 x 768, 1920 x 1080 and a larger size | Same layout; nothing cropped or stretched |
+| Windows scaling at 100%, 125% and 150% | Sharp, correctly sized window |
+| The same scripted launch at 30 and 60 FPS | Same physics result |
+| A different webcam, in bright and dim light | Grab, pull and launch all work |
+| No webcam, or camera permission turned off | Clear message and mouse mode |
+| App folder moved, including to a path with spaces | Game starts and progress is kept |
+| Icon in File Explorer, title bar, taskbar and when pinned | Fingerfling icon everywhere |
+
+If File Explorer shows an old icon after a rebuild, Windows has probably cached it. Rename the folder or restart Windows before changing the build.

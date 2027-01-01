@@ -59,3 +59,12 @@ If the camera loses your hand while you are pulling, the shot is cancelled and t
 | 8 | Scrap Bridge | A long bridge on thin supports | 1 Boulder, 2 Dash |
 | 9 | The Vault | A metal shell around a glass core | 1 Nova, 2 Boulder |
 | 10 | Clunker HQ | A three-part fortress with a boss robot | One of each |
+
+## Final app
+
+The finished game will be a Windows app that opens with a double-click, without installing Python. It will be saved in `D:\App\Fingerfling`.
+
+- It should look and play the same on other computers as on the one where it was made.
+- Its icon should be visible in the folder and on the taskbar.
+
+The build steps and device checks are in sections 13 and 14 of the [architecture guide](ARCHITECTURE.md).
