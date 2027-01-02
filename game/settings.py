@@ -10,6 +10,7 @@ FONT_PATH = ASSETS / "fonts" / "DejaVuSans-Bold.ttf"
 DISPLAY_FONT_PATH = ASSETS / "fonts" / "LilitaOne-Regular.ttf"
 CHARACTERS_PATH = ASSETS / "images" / "characters.png"
 SOUNDS_DIR = ASSETS / "sounds"
+MENU_MUSIC_PATH = SOUNDS_DIR / "Angry Birds Theme main menu.mp3"
 MODEL_PATH = ASSETS / "models" / "hand_landmarker.task"
 MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
@@ -113,5 +114,6 @@ GUIDE_CENTER = (130, 52)
 MINIMIZE_CENTER = (206, 52)
 CONTROL_RADIUS = 34
 SOUND_VOLUME = 0.75
+MENU_MUSIC_VOLUME = 0.45
 SOUND_COOLDOWN_MS = 45
 SOUND_CHANNELS = 16

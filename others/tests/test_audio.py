@@ -31,12 +31,20 @@ class SpyAudio(Audio):
     def __init__(self):
         self.events: list[str] = []
         self.muted = False
+        self.music_active = False
 
     def play(self, name: str) -> bool:
         if self.muted:
             return False
         self.events.append(name)
         return True
+
+    def start_music(self) -> bool:
+        self.music_active = True
+        return True
+
+    def stop_music(self) -> None:
+        self.music_active = False
 
 
 class FakeTracker(HandTracker):
@@ -98,10 +106,26 @@ class AudioUnitTests(unittest.TestCase):
         self._with_mixer()
         messages = []
         empty = Path(self.enterContext(TemporaryDirectory()))
-        missing = Audio(directory=empty, log=messages.append)
+        missing = Audio(directory=empty, log=messages.append, menu_music=empty / "missing.mp3")
         self.assertFalse(missing.available)
         self.assertFalse(missing.play("launch"))
-        self.assertEqual(len(messages), len(LEVELS))
+        self.assertFalse(missing.start_music())
+        self.assertEqual(len(messages), len(LEVELS) + 1)
+
+    def test_menu_music_plays_mutes_and_stops(self):
+        self.assertTrue(settings.MENU_MUSIC_PATH.is_file())
+        self._with_mixer()
+        audio = Audio()
+        self.assertTrue(audio.start_music())
+        self.assertTrue(pygame.mixer.music.get_busy())
+        with patch.object(pygame.mixer.music, "pause", wraps=pygame.mixer.music.pause) as pause, \
+             patch.object(pygame.mixer.music, "unpause", wraps=pygame.mixer.music.unpause) as unpause:
+            self.assertTrue(audio.toggle_mute())
+            pause.assert_called_once_with()
+            self.assertFalse(audio.toggle_mute())
+            unpause.assert_called_once_with()
+        audio.stop_music()
+        self.assertFalse(pygame.mixer.music.get_busy())
 
 
 class AudioIntegrationTests(unittest.TestCase):
@@ -122,10 +146,19 @@ class AudioIntegrationTests(unittest.TestCase):
                 game.update(PointerState(x, y, True, curled, ms), 1/60)
 
         # Navigate menu -> level select -> First Fling.
+        self.assertTrue(audio.music_active)
+        point(*game.menu.help.center, 1.1)
+        self.assertFalse(audio.music_active)
+        point(640, 20, .1)
+        point(*settings.PAUSE_CENTER, 1.1)
+        self.assertTrue(audio.music_active)
+        point(640, 20, .1)
         point(*game.menu.play.center, 1.1)
+        self.assertFalse(audio.music_active)
         point(640, 20, .1)
         point(*game.select.cards[0].center, 1.1)
-        self.assertEqual(audio.events.count("click"), 2)
+        self.assertFalse(audio.music_active)
+        self.assertEqual(audio.events.count("click"), 4)
 
         # Grab then lose hand -> cancel without launch.
         point(*settings.SLING_ORIGIN, .6)

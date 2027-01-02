@@ -1,5 +1,6 @@
 """Exercise hand input and rendering without opening a window."""
 
+import ctypes
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -7,7 +8,7 @@ import unittest
 from unittest.mock import ANY, Mock, call, patch
 
 import pygame
-from pygame._sdl2 import Window
+from pygame._sdl2 import Renderer, Window
 
 from game import app, settings
 from game.entities.slingshot import Phase
@@ -268,6 +269,55 @@ class WindowTests(unittest.TestCase):
             for ms in (0, 1000, 2500):
                 scene.update(PointerState(*settings.MINIMIZE_CENTER, True, False, ms), 1/60)
             iconify.assert_called_once_with()
+
+    @unittest.skipUnless(os.name == "nt", "Uses the SDL2 DLL bundled with Pygame on Windows")
+    def test_restore_keeps_the_full_1080p_viewport(self):
+        # The dummy driver has no taskbar. Send SDL2 window events through its
+        # native event watcher, which a mocked pygame.event.get would bypass.
+        sdl = ctypes.CDLL(str(Path(pygame.__file__).with_name("SDL2.dll")))
+        views = []
+
+        def exercise_restore(screen, tracker):
+            window = Window.from_display_module()
+            window.set_windowed()
+            window.size = (1920, 1080)
+            renderer = Renderer.from_window(window)
+            pygame.event.get()
+            for _ in range(2):
+                # SDL_Event is 56 bytes. SDL_WindowEvent starts with type,
+                # timestamp, window ID and the one-byte event code.
+                for code in (7, 9):  # SDL_WINDOWEVENT_MINIMIZED, RESTORED
+                    event = (ctypes.c_uint32 * 14)(0x200, 0, window.id, code)
+                    self.assertEqual(sdl.SDL_PushEvent(ctypes.byref(event)), 1)
+                self.assertIn(pygame.WINDOWRESTORED, [e.type for e in pygame.event.get()])
+                views.append((renderer.scale, renderer.get_viewport().topleft))
+
+        os.environ.pop("SDL_HINT_RENDER_SCALE_QUALITY", None)
+        with patch.object(app, "_loop", exercise_restore):
+            self.assertEqual(app.run(FakeTracker()), 0)
+        self.assertEqual(views, [((1.5, 1.5), (0, 0))] * 2)
+
+    def test_hidden_menu_ignores_hands_and_restore_requires_a_fresh_hover(self):
+        events = [[], [pygame.event.Event(pygame.WINDOWMINIMIZED)], [],
+                  [pygame.event.Event(pygame.WINDOWRESTORED)], [], [], [], [],
+                  [pygame.event.Event(pygame.QUIT)]]
+        # Stay on minus through restore, then leave it and return.
+        tracker = FakeTracker(*(PointerState(*pos, True, False, ms) for pos, ms in (
+            (settings.PAUSE_CENTER, 0), (settings.PAUSE_CENTER, 2000),
+            (settings.PAUSE_CENTER, 3500), ((640, 20), 3600),
+            (settings.PAUSE_CENTER, 3700), (settings.PAUSE_CENTER, 4800),
+        )))
+        with (
+            patch.object(pygame.event, "get", side_effect=events),
+            patch.object(pygame.display, "iconify") as iconify,
+            patch.object(tracker, "snapshot", wraps=tracker.snapshot) as snapshot,
+            patch.object(app, "Audio") as audio,
+        ):
+            self.assertEqual(app.run(tracker), 0)
+        self.assertEqual(snapshot.call_count, 6)
+        iconify.assert_called_once_with()
+        audio.return_value.pause_music.assert_called_once_with()
+        audio.return_value.resume_music.assert_called_once_with()
 
     def test_window_keys_and_pause_when_minimized(self):
         def key(value):

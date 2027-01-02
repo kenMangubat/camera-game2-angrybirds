@@ -18,11 +18,20 @@ class Game:
         self.select = LevelSelect(self.progress)
         self.scene = self.menu
         self.quit = False
+        self.audio.start_music()
+
+    def _wait_for_exit(self) -> None:
+        # Do not press a button that appears under a resting finger.
+        controls = self.play.hud if self.scene is self.play else self.scene.dwell
+        controls.wait_for_exit()
 
     def _show(self, scene) -> None:
-        # Do not press a button that appears under a resting finger.
-        (scene.hud if scene is self.play else scene.dwell).wait_for_exit()
         self.scene = scene
+        self._wait_for_exit()
+        if scene is self.menu:
+            self.audio.start_music()
+        else:
+            self.audio.stop_music()
 
     def _open(self, path: Path) -> None:
         self.play.open(path)
@@ -46,6 +55,7 @@ class Game:
         elif action == "back":
             self._show(self.menu)
         elif action == "quit":
+            self.audio.stop_music()
             self.quit = True
 
     @property
@@ -59,6 +69,7 @@ class Game:
     def pause(self) -> None:
         if self.scene is self.play:
             self.play.pause()
+        self._wait_for_exit()
 
     def change_input(self) -> None:
         self.scene.change_input()

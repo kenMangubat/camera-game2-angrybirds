@@ -85,6 +85,7 @@ assets/
   images/icon.png            Window and taskbar icon, 256 x 256
   images/icon.ico            Icon for the .exe (section 14)
   sounds/*.wav               Synthesized 16-bit PCM WAV effects (make_sounds.py)
+  sounds/Angry Birds Theme main menu.mp3  Looping main menu background music
   fonts/DejaVuSans-Bold.ttf  Bundled with LICENSE_DEJAVU
   fonts/LilitaOne-Regular.ttf  Bundled with OFL-LilitaOne.txt
   models/hand_landmarker.task  Bundled hand model (section 6)
@@ -360,7 +361,8 @@ Differences between computers usually come from screen scaling, frame rate, came
   ```
 
 - Start in full screen. F11 switches to a window with `pygame.display.toggle_fullscreen()`. Do not call `set_mode` again, because it can fail to recreate the renderer.
-- Keep the on-screen minimize button, and F10, calling `pygame.display.iconify()`. Pause when the window is minimized.
+- The on-screen minus button and F10 call `pygame.display.iconify()`. While minimized, pause gameplay and menu music and skip gesture updates. After restore, a finger resting on a control must leave it before it can activate it again.
+- Set `SDL_HINT_RENDER_SCALE_QUALITY=1` before Pygame starts. Pygame 2.6.1 checks this literal boolean on window restore to allow fractional scaling. The separate `SDL_RENDER_SCALE_QUALITY=linear` setting controls texture filtering.
 
 - Turn on DPI awareness before creating the window (see the start-up code below), so Windows scaling of 125% or 150% does not blur or crop the game.
 - Load fonts from `assets/fonts/`. Never use `pygame.font.SysFont`, because installed fonts differ.
@@ -382,7 +384,7 @@ Differences between computers usually come from screen scaling, frame rate, came
 
 **Audio**
 
-- Ship all sound effects as 16-bit 44.1 kHz PCM WAV files in `assets/sounds/` (generated offline with `python others/make_sounds.py`).
+- Ship all sound effects as 16-bit 44.1 kHz PCM WAV files in `assets/sounds/` (generated offline with `python others/make_sounds.py`), plus the looping main menu music in `assets/sounds/Angry Birds Theme main menu.mp3`.
 - Load and play sounds through `game/audio.py` only when `pygame.mixer.get_init()` is active. On machines without audio hardware or in headless tests, degrade silently and log errors instead of crashing.
 - Throttle rapid repeats of the same effect with `SOUND_COOLDOWN_MS` so collapsing towers stay clean. Press **M** to mute or unmute.
 

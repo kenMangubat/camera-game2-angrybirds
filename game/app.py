@@ -115,6 +115,7 @@ def _loop(screen: pygame.Surface, tracker: HandTracker) -> None:
     scene = Game(Progress(default_path(), _log), audio)
     notice = last_notice = last_status = None
     show_camera = True
+    minimized = False
     backdrop = last_frame_ms = None
     clock = pygame.time.Clock()
     elapsed_ms = 0
@@ -133,7 +134,12 @@ def _loop(screen: pygame.Surface, tracker: HandTracker) -> None:
             if event.type == pygame.KEYDOWN and event.key == pygame.K_F10:
                 pygame.display.iconify()
             if event.type == pygame.WINDOWMINIMIZED:
+                minimized = True
                 scene.pause()
+                audio.pause_music()
+            if minimized and event.type in (pygame.WINDOWRESTORED, pygame.WINDOWMAXIMIZED):
+                minimized = False
+                audio.resume_music()
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_b:
                     show_camera = not show_camera
@@ -142,6 +148,11 @@ def _loop(screen: pygame.Surface, tracker: HandTracker) -> None:
                     tracker.next_camera()
                 elif event.key == pygame.K_m:
                     audio.toggle_mute()
+
+        if minimized:
+            # Keep pumping window events without activating controls off screen.
+            clock.tick(settings.FPS)
+            continue
 
         state, status, frame = tracker.snapshot()
         if not show_camera or frame is None:
@@ -181,6 +192,9 @@ def run(tracker: HandTracker) -> int:
     try:
         _configure_windows()
         os.environ.setdefault("SDL_RENDER_SCALE_QUALITY", "linear")
+        # Pygame 2.6.1 reads this separate boolean on WINDOWRESTORED.
+        # Keep fractional scaling (e.g. 720p to 1080p) when leaving the taskbar.
+        os.environ["SDL_HINT_RENDER_SCALE_QUALITY"] = "1"
         pygame.init()
         pygame.display.set_icon(_window_icon())
         pygame.display.set_caption("Fingerfling")

@@ -134,6 +134,7 @@ class PlayScene:
             self.active_bird = len(self.level.critters) - previous_count
             self.trail.clear()
             self.audio.play("launch")
+            self.audio.play(("bird_red", "bird_chuck", "bird_bomb")[self.active_bird % 3])
         for ability in world.abilities:
             self.audio.play(ability)
         world.abilities.clear()
@@ -157,8 +158,13 @@ class PlayScene:
             self.bursts.append((step, pg.Vector2(pos), color))
             self.points.append((step, pg.Vector2(pos), settings.BLOCK_POINTS
                                 if isinstance(item, Block) else settings.PIG_POINTS))
-            self.audio.play("glass" if isinstance(item, Glass) else "metal" if isinstance(item, Metal)
-                            else "wood" if isinstance(item, Block) else "pig")
+            self.audio.play(
+                "glass" if isinstance(item, Glass)
+                else "metal" if isinstance(item, Metal)
+                else "stone" if isinstance(item, Block) and item.finish in ("stone", "left_cap", "right_cap")
+                else "wood" if isinstance(item, Block)
+                else "pig"
+            )
         world.breaks.clear()
         if previous_result == Result.PLAYING and self.session.result != previous_result:
             self.audio.play("win" if self.session.result == Result.WON else "lose")
