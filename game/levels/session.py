@@ -5,6 +5,7 @@ from enum import Enum, auto
 
 from game import settings
 from game.entities.blocks import Block
+from game.entities.critters import Bird
 from game.entities.slingshot import Phase, Shot, Slingshot
 from game.levels.loader import Level
 from game.physics.world import World
@@ -46,28 +47,31 @@ class Session:
 
     @property
     def finished(self) -> bool:
-        return self.result == Result.LOST or self.victory_steps >= settings.VICTORY_STEPS
+        return self.result == Result.LOST or (
+            self.victory_steps >= settings.VICTORY_STEPS and not self.world.effects_pending
+        )
 
     def update(self, state: PointerState, seconds: float) -> None:
         if self.finished:
             return
         if self.result == Result.WON:
             # The result is final, but let the tower collapse before covering it.
-            remaining = settings.VICTORY_STEPS - self.victory_steps
-            for _ in range(min(remaining, self.world.steps_due(seconds))):
+            for _ in range(self.world.steps_due(seconds)):
                 self.world.step()
                 self.victory_steps += 1
+                if self.finished:
+                    break
             return
         if self.pending is None:
-            # Read the ability first, so a launching curl is never seen twice.
-            if self.sling.read_ability(state):
+            if self.world.ability_ready and self.sling.read_ability(state):
                 self.ability = True
             if self.critters:
                 self.sling.radius = self.critters[0].radius
                 self.pending = self.sling.read(state)
         for _ in range(self.world.steps_due(seconds)):
             if self.pending is not None:
-                self.world.launch(self.critters.popleft(), self.pending)
+                index = len(self.level.critters) - len(self.critters)
+                self.world.launch(self.critters.popleft(), self.pending, Bird.for_shot(index))
                 self.pending = None
                 self.ability = False
             if self.ability:
@@ -78,6 +82,9 @@ class Session:
                 self.result = Result.WON
                 break
             if self.sling.phase in (Phase.FLYING, Phase.SETTLING):
+                # Finish the landing or explosion before clearing even a stationary bird.
+                if self.sling.phase == Phase.SETTLING and self.world.effects_pending:
+                    continue
                 self.sling.after_step(self.world.impacted, self.world.still)
                 if self.sling.phase == Phase.IDLE:
                     self.world.clear_flyers()

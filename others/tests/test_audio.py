@@ -196,14 +196,17 @@ class AudioIntegrationTests(unittest.TestCase):
                     break
         self.assertEqual(scene.session.result, Result.LOST)
         self.assertEqual(audio.events.count("impact"), 3)
+        self.assertEqual(audio.events.count("nova"), 1)
+        self.assertLess(audio.events.index("nova"), audio.events.index("lose"))
         self.assertEqual(audio.events.count("lose"), 1)
 
-    def test_all_four_abilities_and_glass_metal_breaks_play(self):
+    def test_power_sounds_follow_bird_colors_and_glass_metal_breaks_play(self):
         audio = SpyAudio()
         scene = PlayScene(ABILITY_YARD, Progress(self.path), audio)
-        # Trigger each ability in order: dash, trio, boulder, nova.
+        # Ability Yard repeats red, yellow, black over five different profiles.
         ms = 0
-        for expected in ("dash", "trio", "boulder", "nova"):
+        for expected in ([], ["dash"], ["nova"], [], ["dash"]):
+            audio.events.clear()
             for _ in range(36):
                 ms += 1000 / 60
                 scene.update(PointerState(*settings.SLING_ORIGIN, True, False, ms), 1/60)
@@ -218,8 +221,9 @@ class AudioIntegrationTests(unittest.TestCase):
                 scene.update(PointerState(100, 560, True, False, ms), 1/60)
             for _ in range(3):
                 ms += 1000 / 60
-                scene.update(PointerState(100, 560, True, True, ms), 1/60)
-            self.assertIn(expected, audio.events)
+                scene.update(PointerState(100, 560, True, False, ms, palm_open=True), 1/60)
+            powers = [e for e in audio.events if e in ("dash", "trio", "boulder", "nova")]
+            self.assertEqual(powers, expected)
             # Clear flight cleanly to advance to the next critter.
             scene.session.world.clear_flyers()
             scene.session.sling._reset()

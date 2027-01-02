@@ -17,7 +17,7 @@ HELP = (
     ("1", "Point with your index finger to move the dot."),
     ("2", "Hold the dot on the loaded bird for half a second."),
     ("3", "Pull back and aim, then curl your finger to launch."),
-    ("4", "Green ring? Straighten and curl again for its ability."),
+    ("4", "Green ring? Open all five fingers in midair."),
     ("5", "Hold the dot on any button for one second to press it."),
 )
 

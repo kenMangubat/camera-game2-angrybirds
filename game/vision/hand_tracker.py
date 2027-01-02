@@ -142,7 +142,7 @@ class HandTracker:
         # Also expire stale input if the driver stops returning frames.
         now = _now_ms()
         if state.visible and now - state.timestamp_ms >= settings.HAND_LOST_MS:
-            state = replace(state, visible=False, curled=False, timestamp_ms=now)
+            state = replace(state, visible=False, curled=False, palm_open=False, timestamp_ms=now)
         if frame is not None and now - frame.timestamp_ms >= settings.HAND_LOST_MS:
             frame = None
         return state, status, frame

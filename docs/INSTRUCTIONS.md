@@ -23,7 +23,7 @@ Sit where the webcam can see your whole hand. A dot on the screen follows your i
 | Grab the bird | Hold the dot on it for half a second |
 | Pull and aim | Move your finger away from the slingshot; farther means more power |
 | Launch | Curl your index finger |
-| Use an ability | While the bird is flying with a green ring, straighten your finger and curl it again |
+| Use an ability | When the green ring appears in flight, show the camera an open hand with all five fingers extended |
 | Press a button | Hold the dot on it for one second |
 | Minimize the game | Hold the dot on the button with a line, or press F10 |
 | Leave or return to full screen | Press F11 |
@@ -36,27 +36,27 @@ If the camera loses your hand while you are pulling, the shot is cancelled and t
 
 ## Birds
 
-Every level uses the red, yellow and black birds from First Fling, in that order. The sequence repeats for longer queues. A bird's color shows its place in the queue. Its shot type determines what it can do.
+The birds cycle through red, yellow and black in every campaign and practice level. The same color always has the same power. Show an open palm once in flight while the green ring is visible. Ground contact ends manual activation, even if the bird bounces.
 
-| Shot type | Ability |
+| Bird | Power |
 | --- | --- |
-| Ember | Standard shot |
-| Dash | Bursts forward |
-| Trio | Splits into three matching birds |
-| Boulder | Drops straight down |
-| Nova | Releases a shockwave |
+| Red | Standard impact. No midair power. |
+| Yellow | Accelerates to 1.8 times its current speed. |
+| Black | Explodes immediately on an open palm. Otherwise it scowls, turns red and explodes automatically three seconds after touching the ground. Pausing freezes the fuse. |
 
 ## Blocks
 
-| Block | Strength | Best bird |
-| --- | --- | --- |
-| Glass | Weak | Trio |
-| Wood | Medium | Dash |
-| Metal | Strong | Boulder or Nova |
+| Block | Strength |
+| --- | --- |
+| Glass | Weak |
+| Wood | Medium |
+| Metal | Strong |
 
 ## Levels
 
-| # | Name | Structure | Birds |
+The level files use five physical profiles to vary bird size and weight. Color determines the power for every profile.
+
+| # | Name | Structure | Physical profiles in shot order |
 | --- | --- | --- | --- |
 | 1 | First Fling | One small wooden hut | 3 Ember |
 | 2 | Twin Stacks | Two towers joined by a plank | 3 Ember, 1 Dash |
@@ -64,10 +64,10 @@ Every level uses the red, yellow and black birds from First Fling, in that order
 | 4 | Seesaw Yard | A balanced beam with a pig on each end | 2 Dash, 1 Ember |
 | 5 | The Well | Pigs at the bottom of an open shaft | 2 Boulder, 1 Ember |
 | 6 | Domino Lane | Tall slabs that topple in sequence | 2 Dash, 1 Trio |
-| 7 | Hanging Crates | Crates hung by ropes from a frame | 2 Trio, 1 Dash |
+| 7 | Hanging Crates | Crates hung by ropes from a frame | 1 Dash, 2 Trio |
 | 8 | Scrap Bridge | A long bridge on thin supports | 1 Boulder, 2 Dash |
-| 9 | The Vault | A metal shell around a glass core | 1 Nova, 2 Boulder |
-| 10 | Clunker HQ | A three-part fortress with the boss pig | One of each |
+| 9 | The Vault | A metal shell around a glass core | 2 Boulder, 1 Nova |
+| 10 | Clunker HQ | A three-part fortress with the boss pig | Ember, Dash, Trio, Boulder, Nova |
 
 ## Final app
 

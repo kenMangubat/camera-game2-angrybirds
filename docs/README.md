@@ -1,16 +1,27 @@
 # Fingerfling
 
-A slingshot physics game controlled by your hand through a webcam. Choose **Play** on the main menu, then pick a level. There are ten levels, and winning one unlocks the next. **Meadow Tower** and **Ability Yard** are always open for practice. Try all five shot types against glass, wood, metal and the boss pig in Ability Yard.
+A slingshot physics game controlled by your hand through a webcam. Choose **Play** on the main menu, then pick a level. There are ten levels, and winning one unlocks the next. **Meadow Tower** and **Ability Yard** are always open for practice. Try the birds against glass, wood, metal and the boss pig in Ability Yard.
 
 ![Meadow Tower gameplay](meadow.png)
 
-Every level uses the red, yellow and black birds and green pigs from First Fling. Bird colors repeat in launch order. Shot abilities depend on the level's lineup. The stone and ice finishes in Meadow Tower use the same damage rules as wood.
+Every level uses the red, yellow and black birds and green pigs from First Fling. Bird colors repeat in launch order, and each color always has the same power: red has none, yellow speeds up and black explodes. The stone and ice finishes in Meadow Tower use the same damage rules as wood.
 
 See the [game instructions](INSTRUCTIONS.md) for the controls, characters and levels.
 
 Contributing, or using an AI assistant? Start with the [architecture guide](ARCHITECTURE.md).
 
-## Setup
+## Windows app
+
+The app needs 64-bit Windows 10 or 11 and a webcam, but not Python. Open `Fingerfling.exe` and keep the `_internal` folder beside it. To move the app, move the whole `Fingerfling` folder.
+
+To build it yourself, follow section 14 of the [architecture guide](ARCHITECTURE.md).
+
+- Screens that are not 16:9 show bars at the edges, so the layout stays the same.
+- Hand tracking works best with light in front of you.
+- Windows may show an unknown publisher warning because the app is not signed.
+- "N" editions of Windows may need Microsoft's Media Feature Pack for the camera.
+
+## Setup from source
 
 Use 64-bit Windows Python 3.12. In PowerShell, run `python -c "import sys, sysconfig; print(sys.version, sysconfig.get_platform())"` and check for `3.12` and `win-amd64`. For a fresh checkout, run these commands from the project folder.
 
@@ -21,6 +32,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe main.py
 ```
 
+The main menu needs `assets/images/angry_birds_title.png`, which is not included in this repository. Add your own transparent PNG with that name before starting the game.
+
 In VS Code, run **Python: Select Interpreter** and select `.venv\Scripts\python.exe`. This keeps the Run button and the package installation in the same environment.
 
 ### Webcam controls
@@ -30,7 +43,7 @@ The mirrored webcam fills the playfield behind the slingshot and targets. White 
 1. Show your whole hand to the camera. Point your index finger to move the dot.
 2. Hold the dot over the loaded bird for half a second with your finger straight.
 3. Move down and left, steady the dotted path on the structure, then curl your index finger to launch. Straighten it before grabbing the next bird.
-4. When a flying bird has a green ring around it, its ability is ready. Straighten your finger and curl it again before the bird hits something.
+4. When a flying bird has a green ring around it, its ability is ready. Show the camera an open hand with all five fingers extended before the bird touches the ground.
 
 Hold the dot over a button for one second to press it. Losing your hand for 200 ms cancels a pull without spending a bird. The game processes frames locally in memory. It never records or uploads video.
 

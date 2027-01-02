@@ -45,7 +45,6 @@ class Slingshot:
         self.history: deque[PointerState] = deque()
         self.settling_steps = 0
         self.radius = Ember.radius
-        self.ability_armed = False
 
     def _reset(self):
         self.phase = Phase.IDLE
@@ -73,15 +72,9 @@ class Slingshot:
         return aim(point, self.radius)
 
     def read_ability(self, state: PointerState) -> bool:
-        """Detect a new curl in flight, never the curl that launched."""
-        if self.phase != Phase.FLYING or not state.visible:
-            self.ability_armed = False
-            return False
-        if state.curled and self.ability_armed:
-            self.ability_armed = False
-            return True
-        self.ability_armed = not state.curled
-        return False
+        """A ricochet may still be airborne. The world checks ground contact."""
+        return (self.phase in (Phase.FLYING, Phase.SETTLING)
+                and state.visible and state.palm_open and not state.curled)
 
     def read(self, state: PointerState) -> Shot | None:
         if self.phase in (Phase.FLYING, Phase.SETTLING):
@@ -102,7 +95,6 @@ class Slingshot:
                 else:
                     self.shot = corrected
                     self.phase = Phase.FLYING
-                    self.ability_armed = False
                     return corrected
         elif state.curled or point.distance_to(settings.SLING_ORIGIN) > max(Ember.radius, self.radius):
             if self.phase == Phase.HOVERING:

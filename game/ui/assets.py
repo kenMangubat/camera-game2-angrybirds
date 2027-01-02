@@ -1,6 +1,6 @@
 """Daylight scenery, sprite atlas and building pieces for the play view."""
 
-from math import sin
+from math import pi, sin
 from random import Random
 
 import pygame as pg
@@ -67,6 +67,30 @@ def characters():
 def fit(sprite, width):
     size = (width, round(sprite.get_height() * width / sprite.get_width()))
     return pg.transform.smoothscale(sprite, size)
+
+
+def armed_bomb(sprite, age):
+    """Lower the brows first, then heat the face without tinting the cached sprite."""
+    bird = sprite.copy()
+    w, h = bird.get_size()
+    scowl = min(1, age / settings.BOMB_SCOWL_STEPS)
+    heat = max(0, (age - settings.BOMB_SCOWL_STEPS)
+               / (settings.BOMB_FUSE_STEPS - settings.BOMB_SCOWL_STEPS))
+    if heat:
+        pulse = sin(2 * pi * (3 * heat + 4 * heat**2))
+        tint = pg.Surface((w, h))
+        pg.draw.ellipse(tint, (round(heat * (217 + 22 * pulse)), 0, 0),
+                        (round(.03*w), round(.27*h), round(.91*w), round(.70*h)))
+        bird.blit(tint, (0, 0), special_flags=pg.BLEND_RGB_ADD)
+    # Match the two brow roots on the original, right-facing black sprite.
+    for x, y, end_x in ((.32, .37, .67), (.94, .41, .78)):
+        start = (round(w*x), round(h*(y - .035*scowl)))
+        end = (round(w*end_x), round(h*(.46 + .04*scowl)))
+        pg.draw.line(bird, "#260e12", start, end, round(w*.115))
+        pg.draw.line(bird, "#ff9221", start, end, round(w*.065))
+    for x in (.61, .86):
+        pg.draw.circle(bird, "#140b13", (round(w*x), round(h*.512)), max(2, round(w*.053)))
+    return bird
 
 
 def landscape():

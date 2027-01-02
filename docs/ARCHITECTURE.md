@@ -53,7 +53,7 @@ game/
   vision/
     pointer.py               PointerState
     hand_tracker.py          Webcam thread, camera selection and HandLandmarker
-    gestures.py              Landmark mapping, One Euro smoothing and curl timing
+    gestures.py              Landmark mapping, One Euro smoothing, curl and palm timing
   physics/
     world.py                 Pymunk space, fixed steps, body creation, trajectory
     damage.py                Impact damage and removal queue
@@ -133,6 +133,7 @@ class PointerState:
     visible: bool      # False when no hand is found
     curled: bool       # True while the index finger is curled
     timestamp_ms: int
+    palm_open: bool = False  # All five fingers extended for PALM_HOLD_MS
 ```
 
 `HandTracker.snapshot()` returns the latest state at once, with the camera status and picture. The Windows cursor stays hidden over the game.
@@ -188,7 +189,7 @@ Hold the last straight fingertip position while confirming a curl. This keeps th
 
 ### Reference video observations
 
-The 10-second recording in `assets/reference/reference.mp4` shows a landscape game inside a portrait video. The browser, captions and black margins surround the game. The playable view uses a mirrored room image with a thin ground line, foreground physics objects and white joints over the hand.
+The original 10-second reference recording is no longer in the project. It showed a landscape game inside a portrait video. The browser, captions and black margins surrounded the game. The playable view used a mirrored room image with a thin ground line, foreground physics objects and white joints over the hand.
 
 | Time | Visible action | Relevance to Fingerfling |
 | --- | --- | --- |
@@ -213,9 +214,13 @@ IDLE -> HOVERING -> PULLING -> FLYING -> SETTLING -> IDLE
 | PULLING | FLYING | Finger curls and the pull is at least 20 px |
 | PULLING | IDLE | Hand is lost, or the finger curls with a shorter pull |
 | FLYING | SETTLING | First impact, or the critter leaves the world |
-| SETTLING | IDLE | Everything is nearly still, or 6 s have passed |
+| SETTLING | IDLE | After the landing and any bomb effects finish, everything is nearly still or the 6 s timeout has elapsed |
 
-The ability triggers once, during `FLYING`, when the finger straightens and then curls again. The curl that launched the critter must not trigger it. Losing the hand cancels a half-made gesture, and the ability is gone after the first impact. `Slingshot.read_ability()` detects the gesture, `Session` queues it, and `World.use_ability()` applies it before a physics step. A mint ring around the critter shows that its ability is ready.
+The index curl only launches. `Gestures` checks all five fingers in camera pixels and requires a continuous open palm for 70 ms. Missing landmarks cancel the gesture immediately. `Slingshot.read_ability()` reads the palm, `Session` queues it, and `World.use_ability()` applies it once before a physics step. The mint ring follows `World.ability_ready`. A ricochet can return to the air during `SETTLING`, but contact with the ground permanently disables manual activation for that shot.
+
+`Bird.for_shot()` selects the same color for powers, artwork and launch audio. Red has no active power. Yellow multiplies its current velocity by 1.8 on an open palm. Black detonates on an open palm or starts a three-second fuse on first ground contact. The fuse drives the scowl and red glow in simulation steps. After 360 steps the world removes the bird, applies the Nova shockwave and emits a single blast and sound event. Settlement and the results screen wait for the explosion to finish.
+
+On floor contact, the bird loses horizontal speed and spin. Red and Yellow get one small vertical rebound based on impact strength. Black stays planted for its fuse. The landing pose compresses and recovers over 0.35 seconds of simulation time, with the sprite anchored at the bottom of the collider. A hit on a tower alone does not start the ground animation.
 
 Launch velocity points from the pulled position to the slingshot origin:
 
@@ -259,13 +264,13 @@ Ignore damage for the first second of a level while the structure settles.
 | Clunker | 0.0010 | 30 | 0.6 |
 | Boss Clunker | 0.0015 | 120 | 0.6 |
 
-| Critter | Radius | Mass | Ability |
-| --- | --- | --- | --- |
-| Ember | 18 | 1.0 | None |
-| Dash | 15 | 0.8 | Multiply speed by 1.8 |
-| Trio | 16 | 0.9 | Become three critters, spread 12 degrees apart |
-| Boulder | 26 | 3.0 | Set velocity to straight down at 1000 px/s |
-| Nova | 20 | 1.2 | Push and damage everything within 160 px |
+| Physical profile | Radius | Mass |
+| --- | --- | --- |
+| Ember | 18 | 1.0 |
+| Dash | 15 | 0.8 |
+| Trio | 16 | 0.9 |
+| Boulder | 26 | 3.0 |
+| Nova | 20 | 1.2 |
 
 ## 9. Level files
 
@@ -290,7 +295,7 @@ Positions are object centres, in game coordinates. Angles are in degrees.
 
 A block's `material` is `wood`, `glass` or `metal`. A Clunker's `type` is `normal` or `boss`.
 
-Every level uses the same `assets/images/characters.png` as First Fling. Level files specify the shot abilities and target properties. They cannot select different artwork. Birds cycle through red, yellow and black in shot order. Each bird keeps its sprite in the queue, on the sling, in flight and after a split. Pigs cycle through the plain, helmet and aviator green pigs in level order. Scale each sprite to the corresponding collision radius. Keep this rule for new levels.
+Every level uses the same `assets/images/characters.png` as First Fling. Level files specify the physical profiles and target properties. Birds cycle through red, yellow and black in shot order. Each bird keeps its sprite and power in the queue, on the sling and in flight. Pigs cycle through the plain, helmet and aviator green pigs in level order. Scale each sprite to the corresponding collision radius. Keep this rule for new levels.
 
 `joints` is used by levels 4 and 7. Joints hold blocks together until one of their blocks breaks. Pivots turn freely; ropes can go slack but never stretch. `others/tests/test_campaign.py` checks that every level stands and replays a winning set of shots. After changing a layout, a bird or a physics setting, update those shots if they no longer win. Each entry has `type` (`"pivot"` or `"rope"`), `a` and `b` (a block index, or `null` for the fixed world), and an `anchor_a` and `anchor_b` measured from each block's centre, or in world coordinates for `null`.
 

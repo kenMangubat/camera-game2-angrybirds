@@ -10,3 +10,4 @@ class PointerState:
     visible: bool
     curled: bool
     timestamp_ms: int
+    palm_open: bool = False

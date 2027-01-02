@@ -4,10 +4,11 @@ from math import cos, radians, sin
 from types import SimpleNamespace
 import unittest
 
+from game import settings
 from game.entities.slingshot import Phase
-from game.levels.loader import load_level
+from game.levels.loader import ABILITY_YARD, load_level
 from game.levels.session import Result, Session
-from game.vision.gestures import Gestures, OneEuro, finger_angle
+from game.vision.gestures import Gestures, OneEuro, finger_angle, open_palm
 
 
 def finger(x=220, y=520, angle=180, width=640, height=480):
@@ -24,7 +25,64 @@ def finger(x=220, y=520, angle=180, width=640, height=480):
     return hand
 
 
+def palm(mirror=1, sideways=False):
+    def point(x, y):
+        if sideways:
+            x, y = y, -x
+        return SimpleNamespace(x=(320 + mirror*x)/640, y=(240 + y)/480)
+
+    hand = [point(0, 110), point(-28, 95), point(-54, 78), point(-76, 55), point(-98, 30)]
+    for x in (-36, -12, 12, 36):
+        hand.extend(point(x, y) for y in (28, -10, -35, -55))
+    return hand
+
+
 class GestureTests(unittest.TestCase):
+    def test_all_fingers_required_on_either_hand_in_any_orientation(self):
+        for mirror in (1, -1):
+            for sideways in (False, True):
+                hand = palm(mirror, sideways)
+                self.assertTrue(open_palm(hand, 640, 480))
+                for tip in (4, 8, 12, 16, 20):
+                    bent = hand.copy()
+                    bent[tip] = hand[tip-2]
+                    self.assertFalse(open_palm(bent, 640, 480), tip)
+        self.assertFalse(open_palm(finger(), 640, 480))
+
+    def test_palm_needs_continuous_samples_and_clears_on_loss(self):
+        gestures = Gestures()
+        hold = settings.PALM_HOLD_MS
+        for ms, hand, expected in (
+            (0, palm(), False), (hold-1, palm(), False), (hold, [], False),
+            (100, palm(), False), (100+hold, palm(), True),
+            (200, [], False), (210, palm(), False), (250, finger(), False),
+            (300, palm(), False), (300+hold, palm(), True),
+        ):
+            self.assertEqual(gestures.update(hand, 640, 480, ms).palm_open, expected, ms)
+
+    def test_curl_launch_then_open_palm_at_multiple_camera_rates(self):
+        for fps in (15, 30, 60):
+            with self.subTest(fps=fps):
+                session = Session(load_level(ABILITY_YARD))
+                session.critters.popleft()  # Yellow is the second shot.
+                gestures = Gestures()
+                for tick in range(110):
+                    if tick % (60 // fps) == 0:
+                        if tick < 40:
+                            hand = finger()
+                        elif tick < 70:
+                            hand = finger(90, 560)
+                        elif tick < 86:
+                            hand = finger(200, 480, 70)
+                        else:
+                            hand = palm()
+                        state = gestures.update(hand, 640, 480, round(tick*1000/60))
+                    session.update(state, 1/60)
+                    if tick == 85:
+                        self.assertEqual(session.sling.phase, Phase.FLYING)
+                        self.assertFalse(session.world.abilities)
+                self.assertEqual(session.world.abilities, ["dash"])
+
     def test_middle_seventy_percent_and_clamping(self):
         for x, y, expected in [(640, 360, (640, 360)), (0, 0, (0, 0)),
                                (-150, 802, (0, 720)), (1300, -10, (1280, 0))]:

@@ -97,27 +97,27 @@ def _backdrop(p):
 
 def _wordmark(p):
     """Bake smooth lettering into the poster so it is drawn only once."""
-    font = pg.font.Font(settings.DISPLAY_FONT_PATH, 200*S)
-    layers = []
-    for title, cy in (("ANGRY BIRDS", 94), ("Fingerfling", 262)):
-        face = font.render(title, True, "white")
-        face = face.subsurface(face.get_bounding_rect())
-        rect = face.get_rect(center=(960*S, cy*S))
-        edge = face.copy()
-        edge.fill("#102039", special_flags=pg.BLEND_RGB_MULT)
-        for angle in range(0, 360, 10):
-            offset = pg.Vector2(14*S, 0).rotate(angle)
-            x, y = round(offset.x), round(offset.y)
-            p.image.blit(edge, rect.move(x, y+15*S))
-            p.image.blit(edge, rect.move(x, y))
-        layers.append((face, rect))
-    for face, rect in layers:
-        p.image.blit(face, rect.move(0, -3*S))
-        ramp = pg.Surface((1, rect.height))
-        for y in range(rect.height):
-            ramp.set_at((0, y), pg.Color("#ffed85").lerp("#ffad1f", y/rect.height))
-        face.blit(pg.transform.scale(ramp, rect.size), (0, 0), special_flags=pg.BLEND_RGB_MULT)
-        p.image.blit(face, rect)
+    angry = pg.image.load(settings.ASSETS / "images" / "angry_birds_title.png")
+    angry = assets.fit(angry, 770 * S)
+    p.image.blit(angry, angry.get_rect(center=(960*S, 94*S)))
+
+    font = pg.font.Font(settings.DISPLAY_FONT_PATH, 144*S)
+    face = font.render("Fingerfling", True, "white")
+    face = face.subsurface(face.get_bounding_rect())
+    rect = face.get_rect(center=(960*S, 268*S))
+    edge = face.copy()
+    edge.fill("#102039", special_flags=pg.BLEND_RGB_MULT)
+    for angle in range(0, 360, 10):
+        offset = pg.Vector2(11*S, 0).rotate(angle)
+        x, y = round(offset.x), round(offset.y)
+        p.image.blit(edge, rect.move(x, y+12*S))
+        p.image.blit(edge, rect.move(x, y))
+    p.image.blit(face, rect.move(0, -3*S))
+    ramp = pg.Surface((1, rect.height))
+    for y in range(rect.height):
+        ramp.set_at((0, y), pg.Color("#ffed85").lerp("#ffad1f", y/rect.height))
+    face.blit(pg.transform.scale(ramp, rect.size), (0, 0), special_flags=pg.BLEND_RGB_MULT)
+    p.image.blit(face, rect)
 
 
 def _tower(p):

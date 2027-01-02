@@ -1,13 +1,14 @@
 """Playable view shared by all campaign and practice levels."""
 
 from dataclasses import replace
-from math import pi
+from math import cos, pi, sin
 
 import pygame as pg
 
 from game import settings
 from game.audio import Audio
 from game.entities.blocks import Block, Glass, Metal
+from game.entities.critters import Bird
 from game.entities.slingshot import Phase
 from game.levels.loader import TOWER, load_level, next_level
 from game.levels.progress import Progress
@@ -45,7 +46,7 @@ class PlayScene:
         # Scale the body and its anchor together for different collision radii.
         self.birds = []
         for i, critter in enumerate(self.level.critters):
-            index = i % len(self.bird_art)
+            index = Bird.for_shot(i)
             width, ox, oy = ((44, -3, -3), (46, -2, -2), (39, 0, -5))[index]
             scale = critter.radius / settings.EMBER_RADIUS
             sprite = assets.fit(self.bird_art[index], round(width * scale))
@@ -97,7 +98,12 @@ class PlayScene:
             if was_pulling and self.session.sling.phase == Phase.IDLE:
                 self.audio.play("cancel")
         has_next = self.next_path is not None and self.session.result == Result.WON
-        action = self.hud.read(state, self.session.finished, has_next)
+        # Opening the hand can move the fingertip onto a button. Let the
+        # airborne gesture take priority over dwell until the hand closes.
+        using_palm = (state.palm_open and not self.modal
+                      and self.session.sling.phase in (Phase.FLYING, Phase.SETTLING))
+        hud_state = replace(state, visible=False) if using_palm else state
+        action = self.hud.read(hud_state, self.session.finished, has_next)
         if action is not None:
             self.audio.play("click")
         if action in ("pause", "resume"):
@@ -117,7 +123,7 @@ class PlayScene:
         if self.session.finished or self.hud.paused:
             return
         if self.hud.hover:
-            state = replace(state, visible=False, curled=False)
+            state = replace(state, visible=False, curled=False, palm_open=False)
 
         world = self.session.world
         previous_phase = self.session.sling.phase
@@ -134,7 +140,7 @@ class PlayScene:
             self.active_bird = len(self.level.critters) - previous_count
             self.trail.clear()
             self.audio.play("launch")
-            self.audio.play(("bird_red", "bird_chuck", "bird_bomb")[self.active_bird % 3])
+            self.audio.play(("bird_red", "bird_chuck", "bird_bomb")[world.bird])
         for ability in world.abilities:
             self.audio.play(ability)
         world.abilities.clear()
@@ -176,11 +182,39 @@ class PlayScene:
         if self.session.finished:
             self._record()
 
-    def _bird(self, screen, index, point):
+    def _bird(self, screen, index, point, fuse_age=None, landing_age=None):
         bird, ox, oy = self.birds[index]
         # Anchor the body, leaving the crest and tail free of the collider.
         x, y = point
-        screen.blit(bird, bird.get_rect(center=(round(x+ox), round(y+oy))))
+        if fuse_age is not None:
+            bird = assets.armed_bomb(bird, fuse_age)
+        if landing_age is None:
+            rect = bird.get_rect(center=(round(x+ox), round(y+oy)))
+        else:
+            # Compress at impact, stretch on the rebound, then settle upright.
+            # Keep the bottom on the collider even as the sprite changes height.
+            t = landing_age / settings.LANDING_STEPS
+            if t < 1:
+                strength = settings.LANDING_SQUASH * self.session.world.landing_strength
+                scale = 1 - strength * cos(3*pi*t) * (1-t)**2
+                w, h = bird.get_size()
+                bird = pg.transform.smoothscale(bird, (round(w/scale), round(h*scale)))
+            radius = self.level.critters[index].radius
+            bottom = min(settings.GROUND_Y, round(y) + radius)
+            rect = bird.get_rect(midbottom=(round(x+ox), bottom))
+            # A contact shadow marks the landing spot between the meadow banks.
+            height = settings.GROUND_Y - bottom
+            if height < radius:
+                shadow = pg.Rect(0, 0, round(2*radius - height), round(.32*radius))
+                shadow.center = (round(x), settings.GROUND_Y)
+                pg.draw.ellipse(screen, (14, 14, 28, round(88*(1-height/radius))), shadow)
+        if fuse_age is not None:
+            tip = pg.Vector2(rect.left + rect.width * .46, rect.top)
+            for angle in range(0, 360, 72):
+                ray = pg.Vector2(1, 0).rotate(angle + fuse_age * 4)
+                pg.draw.line(screen, assets.GOLD, tip + ray * 3, tip + ray * 8, 2)
+            pg.draw.circle(screen, "#fffbd0", tip, 3)
+        screen.blit(bird, rect)
 
     def _reserves(self, screen, start):
         """Fit up to four reserves beside the sling, including large Boulders."""
@@ -247,14 +281,20 @@ class PlayScene:
                 pg.draw.circle(scenery, "#26323d", assets.hd(start), 13)
                 pg.draw.circle(scenery, assets.GOLD, assets.hd(start), 8)
         self._sling(scenery, screen)
-        for position in world.flyer_positions:
-            self._bird(screen, self.active_bird, position)
-            if world.ability_ready and not world.impacted:
-                # A ring shows that curling again will use the ability.
+        for position, fuse_age in world.flyer_poses():
+            self._bird(screen, self.active_bird, position, fuse_age, world.landing_age)
+            if world.ability_ready:
                 pg.draw.circle(screen, assets.MINT, position, world.critter.radius+9, 3)
 
         for start, center in self.blasts:
             fraction = (world.steps - start) / settings.BURST_STEPS
+            if world.bird == Bird.BLACK:
+                size = settings.NOVA_REACH * sin(pi * fraction ** .55)
+                for scale, color in ((.78, "#e74618"), (.62, "#ffb312"), (.44, "#fff9c9")):
+                    pg.draw.polygon(screen, color, [
+                        center + pg.Vector2(size * scale * (1 if i % 2 else .5), 0).rotate(i * 15)
+                        for i in range(24)
+                    ])
             pg.draw.circle(screen, "#fff3b0", center, 20+(settings.NOVA_REACH-20)*fraction,
                            max(2, round(14*(1-fraction))))
 

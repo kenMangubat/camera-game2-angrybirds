@@ -7,7 +7,7 @@ import pymunk
 from game import settings
 from game.entities.blocks import Block
 from game.entities.clunkers import Clunker
-from game.entities.critters import Ember
+from game.entities.critters import Bird, Ember
 from game.entities.slingshot import Shot
 from game.levels.loader import Level
 from game.physics.damage import Damage
@@ -24,17 +24,23 @@ class World:
         self.damage = Damage()
         self.breaks = []
         self.targets: dict[pymunk.Shape, Block | Clunker] = {}
-        self.flyers: list[pymunk.Circle] = []  # Three after Trio splits.
+        self.flyers: list[pymunk.Circle] = []
         self.critter: Ember | None = None
-        self.ability_ready = False
+        self._ability_available = False
+        self._touching = False
         self.abilities = []
         self.blasts = []
         self.impacted = False
+        self.bird = Bird.RED
+        self._landed_at: int | None = None
+        self.landing_strength = 0.0
+        self.bomb_fuses: dict[pymunk.Circle, int] = {}
+        self._burst_until = 0
 
         y = settings.GROUND_Y
-        ground = pymunk.Segment(self.space.static_body, (0, y), (settings.WINDOW_SIZE[0], y), 0)
-        ground.friction = settings.GROUND_FRICTION
-        self.space.add(ground)
+        self.ground = pymunk.Segment(self.space.static_body, (0, y), (settings.WINDOW_SIZE[0], y), 0)
+        self.ground.friction = settings.GROUND_FRICTION
+        self.space.add(self.ground)
         for item in (*level.blocks, *level.clunkers):
             body = pymunk.Body()
             body.position = item.x, item.y
@@ -74,11 +80,15 @@ class World:
         self._fraction -= count
         return count
 
-    def launch(self, critter: Ember, shot: Shot) -> None:
+    def launch(self, critter: Ember, shot: Shot, bird: Bird = Bird.RED) -> None:
         self.critter = critter
+        self.bird = bird
         self._add_flyer(tuple(shot.position), tuple(shot.velocity))
         self.impacted = False
-        self.ability_ready = critter.has_ability
+        self._landed_at = None
+        self.landing_strength = 0.0
+        self._touching = False
+        self._ability_available = bird in (Bird.YELLOW, Bird.BLACK)
 
     def _add_flyer(self, position, velocity) -> None:
         critter = self.critter
@@ -88,8 +98,6 @@ class World:
         body.velocity = velocity
         shape = pymunk.Circle(body, critter.radius)
         shape.friction = critter.friction
-        # Split critters start in the same place and must not push each other.
-        shape.filter = pymunk.ShapeFilter(group=1)
         self.space.add(body, shape)
         self.flyers.append(shape)
 
@@ -97,25 +105,52 @@ class World:
         for shape in self.flyers:
             self.space.remove(shape, shape.body)
         self.flyers.clear()
-        self.ability_ready = False
+        self._landed_at = None
+        self.landing_strength = 0.0
+        self.bomb_fuses.clear()
+        self._burst_until = 0
+        self._ability_available = False
+
+    @property
+    def ability_ready(self) -> bool:
+        return (self._ability_available and not self._touching and bool(self.flyers)
+                and not self.flyers[0].body.is_sleeping)
+
+    @property
+    def bomb_pending(self) -> bool:
+        return bool(self.bomb_fuses) or self.steps < self._burst_until
+
+    @property
+    def landing_age(self) -> int | None:
+        if self._landed_at is None or not self.flyers:
+            return None
+        return self.steps - self._landed_at
+
+    @property
+    def effects_pending(self) -> bool:
+        age = self.landing_age
+        return self.bomb_pending or (age is not None and age < settings.LANDING_STEPS)
 
     def use_ability(self) -> bool:
-        """Apply the critter's ability between steps, at most once per launch."""
-        if not self.ability_ready or self.impacted or not self.flyers:
+        """Apply the visible bird's power once, regardless of its level profile."""
+        if not self.ability_ready:
             return False
-        self.ability_ready = False
-        body = self.flyers[0].body
-        if self.critter.name == "dash":
-            body.velocity *= settings.DASH_BOOST
-        elif self.critter.name == "trio":
-            for angle in (-settings.TRIO_SPREAD, settings.TRIO_SPREAD):
-                self._add_flyer(body.position, body.velocity.rotated_degrees(angle))
-        elif self.critter.name == "boulder":
-            body.velocity = 0, settings.BOULDER_DROP_SPEED
-        elif self.critter.name == "nova":
-            self._shockwave(body.position)
-        self.abilities.append(self.critter.name)
+        self._ability_available = False
+        if self.bird == Bird.BLACK:
+            self._detonate(self.flyers[0])
+        elif self.bird == Bird.YELLOW:
+            self.flyers[0].body.velocity *= settings.DASH_BOOST
+            self.abilities.append("dash")
         return True
+
+    def _detonate(self, shape) -> None:
+        self._shockwave(shape.body.position)
+        self.abilities.append("nova")
+        self.bomb_fuses.pop(shape, None)
+        self.space.remove(shape, shape.body)
+        self.flyers.remove(shape)
+        self.impacted = True
+        self._burst_until = self.steps + settings.BURST_STEPS
 
     def _shockwave(self, center) -> None:
         self.blasts.append((self.steps, tuple(center)))
@@ -150,9 +185,34 @@ class World:
             yield tuple(point)
             previous = point
 
+    def _land(self, flyer, normal_impulse):
+        body = flyer.body
+        # A circular collider can roll on a flat floor indefinitely. Absorb
+        # the roll on contact, leaving airborne motion and tower impacts alone.
+        if body.velocity.x or body.angular_velocity:
+            body.velocity = 0, body.velocity.y
+            body.angular_velocity = 0
+        if self._landed_at is not None:
+            return
+
+        self._ability_available = False
+        self._landed_at = self.steps + 1  # post_solve runs before the step counter advances.
+        rebound = min(settings.MAX_REBOUND_SPEED,
+                      normal_impulse / body.mass * settings.LANDING_RESTITUTION)
+        self.landing_strength = rebound / settings.MAX_REBOUND_SPEED
+        if self.bird == Bird.BLACK:
+            self.bomb_fuses[flyer] = self._landed_at
+            body.velocity = 0, 0
+        else:
+            body.velocity = 0, -rebound
+
     def _impact(self, arbiter, space, data):
-        if any(shape in self.flyers for shape in arbiter.shapes):
+        flyer = next((s for s in arbiter.shapes if s in self.flyers), None)
+        if flyer is not None:
             self.impacted = True
+            self._touching = True
+            if self.ground in arbiter.shapes:
+                self._land(flyer, abs(arbiter.total_impulse.y))
         if self.steps >= settings.DAMAGE_DELAY_STEPS:
             self.damage.hit(arbiter.shapes, arbiter.total_impulse.length)
 
@@ -163,11 +223,17 @@ class World:
         return box.right < 0 or box.left > width or box.top < 0 or box.bottom > height
 
     def step(self) -> None:
+        self._touching = False
         self.space.step(settings.STEP)
         self.steps += 1
         for shape in list(self.flyers):
-            if self._outside(shape):
+            start = self.bomb_fuses.get(shape)
+            if start is not None and self.steps - start >= settings.BOMB_FUSE_STEPS:
+                self._detonate(shape)
+            elif self._outside(shape):
                 self.impacted = True
+                self._ability_available = False
+                self.bomb_fuses.pop(shape, None)
                 self.space.remove(shape, shape.body)
                 self.flyers.remove(shape)
         # Process removals in level order, never from a collision callback.
@@ -214,6 +280,12 @@ class World:
     @property
     def flyer_positions(self):
         return [tuple(shape.body.position) for shape in self.flyers]
+
+    def flyer_poses(self):
+        """Yield the drawing position and elapsed fuse time for the active shot."""
+        for shape in self.flyers:
+            start = self.bomb_fuses.get(shape)
+            yield tuple(shape.body.position), None if start is None else self.steps - start
 
     def poses(self):
         for shape, item in self.targets.items():

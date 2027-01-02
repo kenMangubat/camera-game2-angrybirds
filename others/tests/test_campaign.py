@@ -15,29 +15,29 @@ from game.levels.session import Result, Session
 from game.physics.world import World
 from game.vision.pointer import PointerState
 
-# Winning shots: pulled position, then when the finger curls again (ms).
+# Winning shots use a pull position and an optional time to open the palm (ms).
 PLANS = {
-    2: [(85, 559, 1000), (90, 572, 1000)],
-    3: [(90, 572, 1000), (82, 544, 1000)],
-    4: [(85, 559, 1150), (82, 544, 1350)],
-    5: [(132, 594, 1850), (104, 598, 1850)],
-    6: [(132, 594, 1600), (85, 559, 1350), (85, 559, 1350)],
-    7: [(105, 528, 1150), (80, 530, 1150)],
-    8: [(123, 621, 1600), (80, 530, 1350)],
-    9: [(90, 572, 1600), (118, 574, 1850)],
-    10: [(85, 559, 1000), (85, 559, 1600), (80, 530, 1150)],
+    2: [(85, 559, None), (90, 572, None)],
+    3: [(90, 572, None), (82, 544, None)],
+    4: [(85, 559, None), (82, 544, 1350), (90, 560, None)],
+    5: [(132, 594, None), (104, 598, None)],
+    6: [(80, 530, None), (90, 572, None), (80, 541, 1570)],
+    7: [(105, 528, None), (80, 530, 1150)],
+    8: [(123, 621, None), (90, 572, None)],
+    9: [(90, 572, None), (90, 560, 1100)],
+    10: [(85, 559, None), (85, 559, 1600), (82, 544, 1450)],
 }
 
 
 def fire(session, x, y, ability_ms):
-    start = session.world.steps * 1000 / settings.PHYSICS_HZ
+    # Match integer camera timestamps so an exact 500 ms grab never rounds down.
+    start = round(session.world.steps * 1000 / settings.PHYSICS_HZ)
     for frame in range(600):
         ms = frame * 1000 / 60
         point = settings.SLING_ORIGIN if ms <= 500 else (x, y)
-        curled = ms >= 800 and not 900 <= ms < ability_ms
-        session.update(PointerState(*point, True, curled, start + ms), 1/60)
-        if ms >= ability_ms + 50 and (session.result != Result.PLAYING
-                                      or session.sling.phase == Phase.IDLE):
+        session.update(PointerState(*point, True, 800 <= ms < 900, start + round(ms),
+                                    palm_open=ability_ms is not None and ms >= ability_ms), 1/60)
+        if ms >= 800 and (session.result != Result.PLAYING or session.sling.phase == Phase.IDLE):
             return
 
 

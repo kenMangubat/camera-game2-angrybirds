@@ -4,8 +4,9 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from game import settings
+from game.entities.critters import Bird, CRITTERS
 from game.entities.slingshot import Phase, aim
-from game.levels.loader import FIRST_LEVEL, TOWER, load_level
+from game.levels.loader import FIRST_LEVEL, TOWER, Level, load_level
 from game.levels.session import Result, Session
 from game.physics.damage import impact_damage
 from game.physics.world import World
@@ -93,6 +94,49 @@ class LevelTests(unittest.TestCase):
             for _ in range(settings.PREVIEW_INTERVAL):
                 world.step()
             self.assertLess(Vector2(point).distance_to(world.ember_position), 1e-6)
+
+    def test_ground_stops_roll_for_every_bird_and_size(self):
+        for bird in Bird:
+            for profile in CRITTERS.values():
+                with self.subTest(bird=bird, profile=profile.name):
+                    critter = profile()
+                    world = World(Level(1, "Open ground", (critter,), (), ()))
+                    world.launch(critter, aim(Vector2(80, 520), critter.radius), bird)
+                    if bird == Bird.YELLOW:
+                        self.assertTrue(world.use_ability())
+                    for _ in range(settings.PHYSICS_HZ):
+                        world.step()
+                        if world.impacted:
+                            break
+                    self.assertEqual(world.landing_age, 0)
+                    body = world.flyers[0].body
+                    x = body.position.x
+                    peak = 0
+                    for age in range(settings.PHYSICS_HZ):
+                        self.assertEqual(world.landing_age, age)
+                        self.assertAlmostEqual(body.position.x, x)
+                        self.assertAlmostEqual(body.angular_velocity, 0)
+                        peak = max(peak, settings.GROUND_Y - body.position.y - critter.radius)
+                        world.step()
+                    self.assertTrue(world.still)
+                    if bird == Bird.BLACK:
+                        self.assertEqual(peak, 0)
+                        self.assertTrue(world.bomb_pending)
+                    else:
+                        self.assertGreater(peak, 0)
+                        self.assertLess(peak, critter.radius)
+                        self.assertFalse(world.effects_pending)
+
+    def test_tower_impact_does_not_count_as_landing(self):
+        world = World(self.level)
+        world.launch(self.level.critters[0], aim(Vector2(90, 560)), Bird.BLACK)
+        for _ in range(settings.PHYSICS_HZ):
+            world.step()
+            if world.impacted:
+                break
+        self.assertTrue(world.impacted)
+        self.assertIsNone(world.landing_age)
+        self.assertFalse(world.effects_pending)
 
     def test_frame_catch_up_and_launch_boundary(self):
         session = Session(self.level)

@@ -11,7 +11,7 @@ import pygame
 from pygame._sdl2 import Renderer, Window
 
 from game import app, settings
-from game.entities.slingshot import Phase
+from game.entities.slingshot import Phase, aim
 from game.levels.loader import FIRST_LEVEL
 from game.levels.session import Result
 from game.ui.assets import hd
@@ -83,6 +83,87 @@ class WindowTests(unittest.TestCase):
             self.assertFalse(scene.hud.paused)
         scene.update(PointerState(*settings.PAUSE_CENTER, True, True, 1000), 1/60)
         self.assertTrue(scene.hud.paused)
+
+    def test_landing_compresses_rebounds_and_settles_before_reload(self):
+        pygame.font.init()
+        self.addCleanup(pygame.font.quit)
+        scene = PlayScene(FIRST_LEVEL, audio=Mock())
+        session = scene.session
+        session.sling.phase = Phase.FLYING
+        session.pending = aim(pygame.Vector2(180, 520))
+        state = PointerState(0, 0, False, False, 0)
+        screen = pygame.Surface(settings.WINDOW_SIZE, pygame.SRCALPHA)
+        scenery = pygame.Surface(settings.RENDER_SIZE)
+        world = session.world
+        for _ in range(settings.PHYSICS_HZ):
+            scene.update(state, settings.STEP)
+            if world.landing_age is not None:
+                break
+        self.assertEqual(world.landing_age, 0)
+        area = pygame.Rect(0, 0, 80, 80)
+        area.midbottom = (round(world.ember_position[0]), settings.GROUND_Y)
+        frames = []
+        for age in range(settings.LANDING_STEPS):
+            self.assertEqual(session.sling.phase, Phase.SETTLING)
+            if age in (0, settings.LANDING_STEPS // 3, settings.LANDING_STEPS - 1):
+                scene.draw(scenery, screen)
+                frames.append(screen.subsurface(area).get_bounding_rect(128))
+            scene.update(state, settings.STEP)
+        impact, rebound, rest = frames
+        self.assertGreater(impact.width, rest.width)
+        self.assertLess(impact.height, rest.height)
+        self.assertEqual(impact.bottom, rest.bottom)
+        self.assertLess(rebound.bottom, rest.bottom)
+        self.assertEqual(impact.centerx, rest.centerx)
+        self.assertEqual(rest.size, scene.birds[0][0].get_size())
+        self.assertEqual(session.sling.phase, Phase.IDLE)
+        self.assertIsNone(world.landing_age)
+
+    def test_bomb_animates_only_during_play_and_resets_on_restart(self):
+        pygame.font.init()
+        self.addCleanup(pygame.font.quit)
+        scene = PlayScene(FIRST_LEVEL, audio=Mock())
+        scene.session.critters.popleft()
+        scene.session.critters.popleft()
+        scene.session.sling.phase = Phase.FLYING
+        scene.session.pending = aim(pygame.Vector2(180, 520))
+        state = PointerState(0, 0, False, False, 0)
+        world = scene.session.world
+        screen = pygame.Surface(settings.WINDOW_SIZE, pygame.SRCALPHA)
+        scenery = pygame.Surface(settings.RENDER_SIZE)
+        original = pygame.image.tobytes(scene.birds[2][0], "RGBA")
+
+        def frame():
+            scene.draw(scenery, screen)
+            rect = pygame.Rect(0, 0, 40, 40)
+            rect.center = world.ember_position
+            return screen.subsurface(rect).copy()
+
+        for _ in range(settings.PHYSICS_HZ):
+            scene.update(state, settings.STEP)
+            if world.bomb_pending:
+                break
+        self.assertTrue(world.bomb_pending)
+        first = frame()
+        scene.pause()
+        for _ in range(200):
+            scene.update(state, 1/60)
+        self.assertEqual(next(world.flyer_poses())[1], 0)
+        scene.hud.paused = False
+        for _ in range(settings.BOMB_SCOWL_STEPS):
+            scene.update(state, settings.STEP)
+        angry = frame()
+        self.assertNotEqual(pygame.image.tobytes(first, "RGBA"), pygame.image.tobytes(angry, "RGBA"))
+        for _ in range(settings.BOMB_FUSE_STEPS - settings.BOMB_SCOWL_STEPS - 1):
+            scene.update(state, settings.STEP)
+        red = frame()
+        self.assertGreater(red.get_at((12, 20)).r, angry.get_at((12, 20)).r + 150)
+        self.assertEqual(original, pygame.image.tobytes(scene.birds[2][0], "RGBA"))
+        scene.restart()
+        scene.update(state, settings.STEP)
+        self.assertFalse(scene.session.world.bomb_pending)
+        self.assertFalse(scene.blasts)
+        self.assertEqual(len(scene.session.critters), 3)
 
     def test_switching_input_drops_old_pull_and_dwell_history(self):
         pygame.font.init()
