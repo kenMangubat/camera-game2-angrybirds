@@ -2,13 +2,14 @@
 
 from pathlib import Path
 
-APP_VERSION = "0.6.0"
+APP_VERSION = "0.7.0"
 APP_ID = "Fingerfling.Game"
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
 ICON_PATH = ASSETS / "images" / "icon.png"
 FONT_PATH = ASSETS / "fonts" / "DejaVuSans-Bold.ttf"
 DISPLAY_FONT_PATH = ASSETS / "fonts" / "LilitaOne-Regular.ttf"
 CHARACTERS_PATH = ASSETS / "images" / "characters.png"
+SOUNDS_DIR = ASSETS / "sounds"
 MODEL_PATH = ASSETS / "models" / "hand_landmarker.task"
 MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
@@ -111,3 +112,6 @@ PAUSE_CENTER = (54, 52)
 GUIDE_CENTER = (130, 52)
 MINIMIZE_CENTER = (206, 52)
 CONTROL_RADIUS = 34
+SOUND_VOLUME = 0.75
+SOUND_COOLDOWN_MS = 45
+SOUND_CHANNELS = 16

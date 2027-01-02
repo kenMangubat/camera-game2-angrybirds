@@ -13,6 +13,7 @@ import pygame
 from pygame._sdl2 import Renderer, Texture, Window
 
 from game import settings
+from game.audio import Audio
 from game.levels.progress import Progress, default_path
 from game.ui import assets
 from game.ui.assets import hd
@@ -110,7 +111,8 @@ class _Display:
 def _loop(screen: pygame.Surface, tracker: HandTracker) -> None:
     display = _Display(screen)
     overlay = display.overlay
-    scene = Game(Progress(default_path(), _log))
+    audio = Audio(log=_log)
+    scene = Game(Progress(default_path(), _log), audio)
     notice = last_notice = last_status = None
     show_camera = True
     backdrop = last_frame_ms = None
@@ -138,6 +140,8 @@ def _loop(screen: pygame.Surface, tracker: HandTracker) -> None:
                 elif event.key == pygame.K_c:
                     scene.change_input()
                     tracker.next_camera()
+                elif event.key == pygame.K_m:
+                    audio.toggle_mute()
 
         state, status, frame = tracker.snapshot()
         if not show_camera or frame is None:
@@ -185,7 +189,8 @@ def run(tracker: HandTracker) -> int:
         )
         _log(
             f"Fingerfling {settings.APP_VERSION} | screens={pygame.display.get_desktop_sizes()} "
-            f"window={pygame.display.get_window_size()} render={settings.RENDER_SIZE} camera=starting"
+            f"window={pygame.display.get_window_size()} render={settings.RENDER_SIZE} "
+            f"audio={'on' if pygame.mixer.get_init() else 'off'} camera=starting"
         )
         with ExitStack() as cleanup:
             cleanup.callback(pygame.mouse.set_visible, pygame.mouse.set_visible(False))

@@ -27,6 +27,7 @@ class World:
         self.flyers: list[pymunk.Circle] = []  # Three after Trio splits.
         self.critter: Ember | None = None
         self.ability_ready = False
+        self.abilities = []
         self.blasts = []
         self.impacted = False
 
@@ -113,6 +114,7 @@ class World:
             body.velocity = 0, settings.BOULDER_DROP_SPEED
         elif self.critter.name == "nova":
             self._shockwave(body.position)
+        self.abilities.append(self.critter.name)
         return True
 
     def _shockwave(self, center) -> None:

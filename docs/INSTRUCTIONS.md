@@ -27,6 +27,10 @@ Sit where the webcam can see your whole hand. A dot on the screen follows your i
 | Press a button | Hold the dot on it for one second |
 | Minimize the game | Hold the dot on the button with a line, or press F10 |
 | Leave or return to full screen | Press F11 |
+| Switch camera | Press C |
+| Mute or unmute sound | Press M |
+| Restart the level | Press R |
+| Quit the game | Press Esc |
 
 If the camera loses your hand while you are pulling, the shot is cancelled and the bird goes back to the slingshot.
 

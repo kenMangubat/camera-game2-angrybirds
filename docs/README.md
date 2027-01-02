@@ -30,7 +30,7 @@ The mirrored webcam fills the playfield behind the slingshot and targets. White 
 1. Show your whole hand to the camera. Point your index finger to move the dot.
 2. Hold the dot over the loaded bird for half a second with your finger straight.
 3. Move down and left, steady the dotted path on the structure, then curl your index finger to launch. Straighten it before grabbing the next bird.
-4. In Ability Yard, a green ring around a flying bird means its ability is ready. Straighten your finger and curl it again before the bird hits something.
+4. When a flying bird has a green ring around it, its ability is ready. Straighten your finger and curl it again before the bird hits something.
 
 Hold the dot over a button for one second to press it. Losing your hand for 200 ms cancels a pull without spending a bird. The game processes frames locally in memory. It never records or uploads video.
 
@@ -40,7 +40,7 @@ Press **C** to try the next camera. To start with a particular camera, use `pyth
 
 The eye turns the aiming guide on or off. Pause to resume, restart or return to the level list. After a win or loss, choose **Play again** or **Levels**. The top right shows your score, the targets left and the shots left.
 
-A win earns three stars with two or more critters left, two stars with one left and one star with none left. Your best stars and scores are saved in `%LOCALAPPDATA%\Fingerfling\save.json`. Delete that file to start over. Press **R** to restart at any time or **Esc** to quit.
+A win earns three stars with two or more critters left, two stars with one left and one star with none left. Your best stars and scores are saved in `%LOCALAPPDATA%\Fingerfling\save.json`. Delete that file to start over. Press **M** to mute or unmute sound, **R** to restart at any time, or **Esc** to quit.
 
 ### Window
 

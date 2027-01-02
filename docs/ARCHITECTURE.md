@@ -2,7 +2,7 @@
 
 This is the technical guide for any developer or AI assistant working on the game. Read it before writing code. [INSTRUCTIONS.md](INSTRUCTIONS.md) defines what the game does; this file defines how it is built and where each file goes.
 
-**Current state** — Milestone 6 is complete. The game opens on the main menu with webcam input. Level select offers ten campaign levels, each unlocked by winning the one before, and lists Meadow Tower and Ability Yard as practice. Ability Yard has all five critters, every block material and the boss. The webcam is the only input; there is no mouse mode. Use `--check` for the package check. Files marked *planned* below have not been written.
+**Current state** — Milestone 7 is complete. The game opens on the main menu with webcam input, bundled sound effects (`M` to mute) and the custom Fingerfling app icon (`icon.png` and `icon.ico`). Level select offers ten campaign levels, each unlocked by winning the one before, and lists Meadow Tower and Ability Yard as practice. Ability Yard has all five critters, every block material and the boss. The webcam is the only input; there is no mouse mode. Use `--check` for the package check.
 
 ## 1. Rules
 
@@ -48,6 +48,7 @@ Do not install `opencv-python` as well; it conflicts with the contrib build that
 main.py                      Entry point, arguments and package checks
 game/
   app.py                     Windows setup, diagnostics, window, loop and pointer drawing
+  audio.py                   Bundled WAV sound effects, cooldown throttling and mute toggle
   settings.py                All tunable constants
   vision/
     pointer.py               PointerState
@@ -78,17 +79,20 @@ game/
     assets.py                Temporary scenery, sprites and font loading
     cast.py                  Unused alternative artwork, kept for reference only
 assets/
-  images/  sounds/  fonts/   Original or properly licensed files only
+  images/  sounds/  fonts/   Bundled game images, WAV effects and fonts
   images/characters.png      Prototype sprite sheet adapted from supplied screenshots
-  fonts/DejaVuSans-Bold.ttf  Bundled with LICENSE_DEJAVU
-  fonts/LilitaOne-Regular.ttf  Bundled with OFL-LilitaOne.txt
+  images/icon_source.png     1024 x 1024 master icon artwork for make_icon.py
   images/icon.png            Window and taskbar icon, 256 x 256
   images/icon.ico            Icon for the .exe (section 14)
+  sounds/*.wav               Synthesized 16-bit PCM WAV effects (make_sounds.py)
+  fonts/DejaVuSans-Bold.ttf  Bundled with LICENSE_DEJAVU
+  fonts/LilitaOne-Regular.ttf  Bundled with OFL-LilitaOne.txt
   models/hand_landmarker.task  Bundled hand model (section 6)
 docs/                        README, INSTRUCTIONS, ARCHITECTURE
 others/
   requirements.txt  .gitignore
-  make_icon.py               Draws icon.png and icon.ico
+  make_icon.py               Builds icon.png and icon.ico from icon_source.png
+  make_sounds.py             Synthesizes all bundled WAV files in assets/sounds/
   tests/test_*.py            Automated tests
 ```
 
@@ -376,6 +380,12 @@ Differences between computers usually come from screen scaling, frame rate, came
 - `--camera N` selects one index at startup. C cycles through available cameras.
 - Camera and hand-tracking speed must never affect physics speed.
 
+**Audio**
+
+- Ship all sound effects as 16-bit 44.1 kHz PCM WAV files in `assets/sounds/` (generated offline with `python others/make_sounds.py`).
+- Load and play sounds through `game/audio.py` only when `pygame.mixer.get_init()` is active. On machines without audio hardware or in headless tests, degrade silently and log errors instead of crashing.
+- Throttle rapid repeats of the same effect with `SOUND_COOLDOWN_MS` so collapsing towers stay clean. Press **M** to mute or unmute.
+
 **Files**
 
 - Ship every file the game needs, including the hand model. Never download anything while playing.
@@ -398,7 +408,7 @@ pygame.init()
 pygame.display.set_icon(pygame.image.load(ICON_PATH))  # Before set_mode
 ```
 
-Until milestone 7 supplies `assets/images/icon.png`, the game draws a temporary icon from the pointer in memory. The app measures average FPS over the first second of rendering and logs the actual camera resolution once capture starts.
+`assets/images/icon.png` is loaded at startup (with the pointer icon as fallback if missing). The app measures average FPS over the first second of rendering and logs the actual camera resolution and audio state once capture starts.
 
 ## 14. Windows app
 
@@ -413,7 +423,7 @@ Use case: background-extraction. The five user-uploaded screenshots are the sour
 
 </details>
 
-**Icon.** `python others/make_icon.py` draws the original hummingbird icon and writes both files. Edit that script to change the design:
+**Icon.** `python others/make_icon.py` builds both icon files from `assets/images/icon_source.png`:
 
 | File | Where it appears |
 | --- | --- |

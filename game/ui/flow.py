@@ -2,15 +2,17 @@
 
 from pathlib import Path
 
+from game.audio import Audio
 from game.levels.progress import Progress
 from game.ui.menus import Help, LevelSelect, Menu
 from game.ui.scenes import PlayScene
 
 
 class Game:
-    def __init__(self, progress: Progress | None = None):
+    def __init__(self, progress: Progress | None = None, audio: Audio | None = None):
         self.progress = progress or Progress()
-        self.play = PlayScene(progress=self.progress)
+        self.audio = audio or Audio()
+        self.play = PlayScene(progress=self.progress, audio=self.audio)
         self.menu = Menu()
         self.help = Help()
         self.select = LevelSelect(self.progress)
@@ -27,9 +29,12 @@ class Game:
         self._show(self.play)
 
     def update(self, state, seconds: float) -> None:
+        from_play = self.scene is self.play
         action = self.scene.update(state, seconds)
         if action is None:
             return
+        if not from_play:
+            self.audio.play("click")
         if isinstance(action, Path):
             self._open(action)
         elif action == "next":

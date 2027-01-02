@@ -6,6 +6,7 @@ from math import pi
 import pygame as pg
 
 from game import settings
+from game.audio import Audio
 from game.entities.blocks import Block, Glass, Metal
 from game.entities.slingshot import Phase
 from game.levels.loader import TOWER, load_level, next_level
@@ -17,8 +18,9 @@ from game.vision.pointer import PointerState
 
 
 class PlayScene:
-    def __init__(self, level_path=TOWER, progress=None):
+    def __init__(self, level_path=TOWER, progress=None, audio=None):
         self.progress = progress or Progress()
+        self.audio = audio or Audio()
         self.session = None
         self.background = assets.landscape()
         self.fork = assets.slingshot()
@@ -89,10 +91,15 @@ class PlayScene:
         self.hud.hover = None
 
     def update(self, state: PointerState, seconds: float):
+        was_pulling = self.session.sling.phase == Phase.PULLING
         if not state.visible:
             self.session.sling.cancel_pull()
+            if was_pulling and self.session.sling.phase == Phase.IDLE:
+                self.audio.play("cancel")
         has_next = self.next_path is not None and self.session.result == Result.WON
         action = self.hud.read(state, self.session.finished, has_next)
+        if action is not None:
+            self.audio.play("click")
         if action in ("pause", "resume"):
             self.hud.paused = not self.hud.paused
             return
@@ -113,11 +120,25 @@ class PlayScene:
             state = replace(state, visible=False, curled=False)
 
         world = self.session.world
+        previous_phase = self.session.sling.phase
         previous_count = len(self.session.critters)
+        previous_impacted = world.impacted
+        previous_result = self.session.result
         self.session.update(state, seconds)
+        if previous_phase != Phase.PULLING and self.session.sling.phase == Phase.PULLING:
+            self.audio.play("grab")
+        elif (previous_phase == Phase.PULLING and self.session.sling.phase == Phase.IDLE
+              and previous_count == len(self.session.critters)):
+            self.audio.play("cancel")
         if previous_count != len(self.session.critters):
             self.active_bird = len(self.level.critters) - previous_count
             self.trail.clear()
+            self.audio.play("launch")
+        for ability in world.abilities:
+            self.audio.play(ability)
+        world.abilities.clear()
+        if not previous_impacted and world.impacted and world.flyers and not world.breaks:
+            self.audio.play("impact")
         # A win freezes the sling in FLYING, so check the result as well.
         flying = (self.session.sling.phase == Phase.FLYING
                   and self.session.result == Result.PLAYING)
@@ -136,7 +157,11 @@ class PlayScene:
             self.bursts.append((step, pg.Vector2(pos), color))
             self.points.append((step, pg.Vector2(pos), settings.BLOCK_POINTS
                                 if isinstance(item, Block) else settings.PIG_POINTS))
+            self.audio.play("glass" if isinstance(item, Glass) else "metal" if isinstance(item, Metal)
+                            else "wood" if isinstance(item, Block) else "pig")
         world.breaks.clear()
+        if previous_result == Result.PLAYING and self.session.result != previous_result:
+            self.audio.play("win" if self.session.result == Result.WON else "lose")
         self.blasts += world.blasts
         world.blasts.clear()
         self.blasts = [b for b in self.blasts if world.steps - b[0] < settings.BURST_STEPS]
