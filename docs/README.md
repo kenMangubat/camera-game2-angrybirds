@@ -90,7 +90,7 @@ Python, OpenCV, MediaPipe, Pygame and Pymunk.
 
 ## License
 
-The original source code in this repository is licensed under the [MIT License](LICENSE).
+The original source code in this repository is licensed under the [MIT License](../LICENSE).
 
 Third-party assets are excluded from the MIT License and remain under their respective owners and licenses:
 - **Fonts & ML model:** `DejaVuSans-Bold.ttf` (`assets/fonts/LICENSE_DEJAVU`), `LilitaOne-Regular.ttf` (`assets/fonts/OFL-LilitaOne.txt`), and Google MediaPipe's `hand_landmarker.task` (Apache 2.0).

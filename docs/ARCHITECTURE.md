@@ -6,7 +6,7 @@ This is the technical guide for any developer or AI assistant working on the gam
 
 ## 1. Rules
 
-1. `main.py` is the only file allowed in the project root. Put everything else in a folder from section 3.
+1. `main.py` and `LICENSE` are the only files allowed in the project root. Put everything else in a folder from section 3.
 2. Keep `main.py` thin: parse arguments, check packages, call `game.app.run()`.
 3. The menu, campaign and practice levels share the same bird and pig artwork adapted from the supplied screenshots. Review the artwork before distribution.
 4. Only `game/vision/` may import `cv2` or `mediapipe`. Only `game/physics/` may import `pymunk`.
