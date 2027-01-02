@@ -87,3 +87,11 @@ others/          requirements.txt and .gitignore
 ## Built with
 
 Python, OpenCV, MediaPipe, Pygame and Pymunk.
+
+## License
+
+The original source code in this repository is licensed under the [MIT License](LICENSE).
+
+Third-party assets are excluded from the MIT License and remain under their respective owners and licenses:
+- **Fonts & ML model:** `DejaVuSans-Bold.ttf` (`assets/fonts/LICENSE_DEJAVU`), `LilitaOne-Regular.ttf` (`assets/fonts/OFL-LilitaOne.txt`), and Google MediaPipe's `hand_landmarker.task` (Apache 2.0).
+- **Fan project assets:** Angry Birds characters, logos, music, and sound effects are the property of Rovio Entertainment and are included strictly for non-commercial / educational use.
